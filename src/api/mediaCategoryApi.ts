@@ -41,4 +41,5 @@ const mediaCategoryApi = {
   },
 };
 
+export { mediaCategoryApi };
 export default mediaCategoryApi;

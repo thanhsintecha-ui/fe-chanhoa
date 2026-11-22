@@ -284,7 +284,7 @@ function SourcePlaylistUsedNews({ playlistId }: SourcePlaylistUsedNewsProps) {
       width: 130,
       render: (_, record) => (
         <AppStatusTag
-          variant={broadcastVariants[record.playStatus]}
+          variant={approvalVariants[record.approvalStatus] ?? "blue"}
           label={approvalLabels[record.approvalStatus] ?? record.approvalStatus}
         />
       ),

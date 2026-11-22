@@ -33,6 +33,7 @@ interface TemplateListProps<T extends TemplateListItem> {
   showUsageStatus?: boolean;
   pageSize?: number;
   canEdit?: (template: T) => boolean;
+  loading?: boolean;
 }
 
 const aspectRatioOptions = [
@@ -51,6 +52,7 @@ function TemplateList<T extends TemplateListItem>({
   showUsageStatus = false,
   pageSize = 10,
   canEdit,
+  loading = false,
 }: TemplateListProps<T>) {
   const [aspectRatio, setAspectRatio] = useState("all");
   const [keyword, setKeyword] = useState("");
@@ -215,6 +217,7 @@ function TemplateList<T extends TemplateListItem>({
         <AppTable<T>
           className="template-list__table"
           rowKey="id"
+          loading={loading}
           columns={columns}
           dataSource={filteredTemplates}
           selectable

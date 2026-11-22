@@ -16,6 +16,7 @@ import AppTable from "../../../../components/common/AppTable";
 import AppTableActions from "../../../../components/common/AppTableActions";
 
 import { useActionPanel } from "../../../../contexts/ActionPanelContext";
+import { useFacility } from "../../../../contexts/FacilityContext";
 
 import ReportCharts from "../ReportCharts/ReportCharts";
 import type {
@@ -24,13 +25,12 @@ import type {
   ReportCircleData,
 } from "../ReportCharts/ReportCharts";
 
-import {
-  broadcastReportsMock,
-  broadcastStatisticsMock,
-  broadcastCircleStatisticsMock,
-} from "../../data/broadcastReports";
-
-import type { BroadcastReportItem } from "../../types/broadcastReport.types";
+import { reportApi } from "../../../../api/reportApi";
+import type {
+  BroadcastReportItem,
+  BroadcastStatistic,
+  BroadcastCircleStatistic,
+} from "../../types/broadcastReport.types";
 
 import "./BroadcastReport.css";
 
@@ -60,20 +60,51 @@ const broadcastBarSeries: ReportBarSeries[] = [
 
 function BroadcastReport() {
   const { setActions } = useActionPanel();
+  const { selectedFacility: currentFacility } = useFacility();
+
+  const [reports, setReports] = useState<BroadcastReportItem[]>([]);
+  const [statistics, setStatistics] = useState<BroadcastStatistic[]>([]);
+  const [circles, setCircles] = useState<BroadcastCircleStatistic[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   // Bộ lọc
-  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(
-    dayjs("2021-10-10"),
-  );
-
-  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(
-    dayjs().hour(14).minute(4).second(30),
-  );
-
+  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(dayjs());
+  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(dayjs());
   const [selectedFacility, setSelectedFacility] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
 
   const pageSize = 10;
+
+  // Nạp dữ liệu báo cáo bản tin
+  useEffect(() => {
+    let isMounted = true;
+    const fetchReport = async () => {
+      try {
+        setLoading(true);
+        const data = await reportApi.getBroadcastReports(
+          currentFacility?.organizationId || undefined,
+        );
+
+        if (isMounted) {
+          setReports(data.items);
+          setStatistics(data.stats);
+          setCircles(data.circleStats);
+        }
+      } catch (err) {
+        console.error("Lỗi khi tải báo cáo bản tin:", err);
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchReport();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentFacility?.organizationId]);
 
   // Đăng ký nút xuất báo cáo
   useEffect(() => {
@@ -95,24 +126,24 @@ function BroadcastReport() {
   const facilityOptions = useMemo(
     () => [
       { label: "Tất cả", value: "all" },
-      ...broadcastReportsMock.map((item) => ({
+      ...reports.map((item) => ({
         label: item.facilityName,
         value: item.facilityName,
       })),
     ],
-    [],
+    [reports],
   );
 
   // Lọc bảng
   const filteredReports = useMemo(() => {
     if (selectedFacility === "all") {
-      return broadcastReportsMock;
+      return reports;
     }
 
-    return broadcastReportsMock.filter(
+    return reports.filter(
       (item) => item.facilityName === selectedFacility,
     );
-  }, [selectedFacility]);
+  }, [reports, selectedFacility]);
 
   // Lọc biểu đồ cột
   const filteredStatistics = useMemo(() => {
@@ -120,10 +151,10 @@ function BroadcastReport() {
       filteredReports.map((item) => item.facilityName),
     );
 
-    return broadcastStatisticsMock.filter((item) =>
+    return statistics.filter((item) =>
       facilityNames.has(item.facilityName),
     );
-  }, [filteredReports]);
+  }, [filteredReports, statistics]);
 
   // Lọc biểu đồ tròn
   const filteredCircles = useMemo(() => {
@@ -131,10 +162,10 @@ function BroadcastReport() {
       filteredReports.map((item) => item.facilityName),
     );
 
-    return broadcastCircleStatisticsMock.filter((item) =>
+    return circles.filter((item) =>
       facilityNames.has(item.facilityName),
     );
-  }, [filteredReports]);
+  }, [filteredReports, circles]);
 
   // Dữ liệu biểu đồ cột dùng chung
   const broadcastBarData: ReportBarData[] = useMemo(
@@ -200,14 +231,14 @@ function BroadcastReport() {
     {
       title: "Chi tiết",
       key: "actions",
-      width: 80,
+      width: 70,
       align: "center",
       render: (_value, record) => (
         <AppTableActions
           actions={[
             {
               key: "detail",
-              icon: <Info size={20} color="#F26D21" />,
+              icon: <Info size={24} color="#F26D21" />,
               tooltip: "Xem chi tiết",
               onClick: () => handleViewDetail(record),
             },
@@ -219,64 +250,68 @@ function BroadcastReport() {
 
   return (
     <div className="broadcast-report">
-      {/* Tiêu đề */}
-      <h2 className="broadcast-report__heading">
-        Báo cáo số lượng thiết bị theo nhà cung cấp
-      </h2>
+      <div className="broadcast-report__layout">
+        {/* Bên trái: Bộ lọc và bảng dữ liệu */}
+        <div className="broadcast-report__left">
+          <AppFilter
+            showActions={false}
+            gap={16}
+            className="broadcast-report__filters">
+            <AppFilterField width={143}>
+              <label className="broadcast-report__label">Chọn ngày</label>
 
-      {/* Bộ lọc */}
-      <AppFilter showActions={false} className="broadcast-report__filter">
-        <AppFilterField width={180}>
-          <label className="broadcast-report__label">Chọn ngày</label>
-          <AppDatePicker
-            width="100%"
-            value={selectedDate}
-            onChange={setSelectedDate}
-          />
-        </AppFilterField>
+              <AppDatePicker
+                width="100%"
+                value={selectedDate}
+                onChange={(date) => setSelectedDate(date)}
+              />
+            </AppFilterField>
 
-        <AppFilterField width={190}>
-          <label className="broadcast-report__label">Chọn giờ</label>
-          <AppTimePicker
-            width="100%"
-            value={selectedTime}
-            format="HH:mm:ss"
-            onChange={setSelectedTime}
-          />
-        </AppFilterField>
+            <AppFilterField width={143}>
+              <label className="broadcast-report__label">Chọn giờ</label>
 
-        <AppFilterField width={180}>
-          <label className="broadcast-report__label">Cơ sở</label>
-          <AppSelect
-            width="100%"
-            value={selectedFacility}
-            options={facilityOptions}
-            onChange={(value) => {
-              setSelectedFacility(String(value));
-              setCurrentPage(1);
-            }}
-          />
-        </AppFilterField>
-      </AppFilter>
+              <AppTimePicker
+                width="100%"
+                value={selectedTime}
+                format="HH:mm:ss"
+                onChange={(time) => setSelectedTime(time)}
+              />
+            </AppFilterField>
 
-      {/* Bảng và biểu đồ */}
-      <div className="broadcast-report__body">
-        <div className="broadcast-report__table">
-          <AppTable<BroadcastReportItem>
-            columns={columns}
-            dataSource={filteredReports}
-            rowKey="id"
-            selectable={false}
-            pagination={{
-              current: currentPage,
-              pageSize,
-              total: filteredReports.length,
-              onChange: setCurrentPage,
-            }}
-          />
+            <AppFilterField width={143}>
+              <label className="broadcast-report__label">Cơ sở</label>
+
+              <AppSelect
+                width="100%"
+                value={selectedFacility}
+                options={facilityOptions}
+                onChange={setSelectedFacility}
+              />
+            </AppFilterField>
+          </AppFilter>
+
+          {/* Bảng báo cáo */}
+          <div className="broadcast-report__table-section">
+            <h3 className="broadcast-report__heading">Báo cáo về bản tin</h3>
+
+            <AppTable<BroadcastReportItem>
+              columns={columns}
+              dataSource={filteredReports}
+              rowKey="id"
+              selectable={false}
+              loading={loading}
+              pagination={{
+                current: currentPage,
+                pageSize,
+                total: filteredReports.length,
+                onChange: (page) => setCurrentPage(page),
+              }}
+            />
+          </div>
         </div>
 
-        <div className="broadcast-report__charts">
+        {/* Bên phải: Biểu đồ dùng chung */}
+        <div className="broadcast-report__right">
           <ReportCharts
             barData={broadcastBarData}
             barSeries={broadcastBarSeries}

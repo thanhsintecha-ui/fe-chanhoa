@@ -1,0 +1,128 @@
+.switch-mode-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 10, 0.35);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  animation: switchModeFadeIn 0.2s ease-out;
+}
+
+.switch-mode-container {
+  width: 500px;
+  max-width: 90vw;
+  background: #ffffff;
+  border-radius: 8px;
+  position: relative;
+  box-shadow: 0px 4px 20px rgba(0, 0, 0, 0.12);
+  padding: 48px 40px 32px;
+  box-sizing: border-box;
+  text-align: center;
+  margin-top: 20px;
+}
+
+.switch-mode-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  background: #feb700;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+.switch-mode-badge-wrap {
+  position: absolute;
+  top: -38px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 76px;
+  height: 76px;
+  border-radius: 70px;
+  background: #feb700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(254, 183, 0, 0.3);
+}
+
+.switch-mode-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.switch-mode-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #4d4d4d;
+  margin: 0;
+  line-height: 1.36;
+}
+
+.switch-mode-desc {
+  font-size: 15px;
+  color: #666666;
+  margin: 0;
+  line-height: 1.45;
+  max-width: 420px;
+}
+
+.switch-mode-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 12px;
+}
+
+.switch-mode-btn {
+  height: 44px;
+  width: 120px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0px 0px 6px 0px #e7e9f2;
+  transition: all 0.15s ease;
+}
+
+.switch-mode-btn--cancel {
+  background: #ffffff;
+  border: 1px solid #feb700;
+  color: #feb700;
+}
+
+.switch-mode-btn--cancel:hover {
+  background: #fffcf0;
+}
+
+.switch-mode-btn--confirm {
+  background: #feb700;
+  border: none;
+  color: #ffffff;
+}
+
+.switch-mode-btn--confirm:hover {
+  background: #e6a500;
+}
+
+@keyframes switchModeFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+

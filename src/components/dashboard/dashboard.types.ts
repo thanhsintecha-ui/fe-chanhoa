@@ -4,7 +4,7 @@ import type { LucideIcon } from "lucide-react";
 export type DashboardDeviceStatus = "online" | "offline";
 
 export interface DashboardMapDevice {
-  id: number;
+  id: string | number;
   name: string;
   organization?: string;
   address: string;

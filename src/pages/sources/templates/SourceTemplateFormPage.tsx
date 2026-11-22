@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Empty, message } from "antd";
+import { useEffect, useState } from "react";
+import { Empty, Spin, message } from "antd";
 import { Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -11,6 +11,13 @@ import TemplateForm from "../../../components/templates/TemplateForm";
 import TemplateUsedNews from "../../../components/templates/TemplateUsedNews/TemplateUsedNews";
 
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
+import { useFacility } from "../../../contexts/FacilityContext";
+import { templateApi } from "../../../api/templateApi";
+import { mediaApi } from "../../../api/mediaApi";
+import {
+  mapFormDataToTemplateUpsertRequest,
+  mapTemplateResponseToStoredSourceTemplate,
+} from "./utils/templateMapper";
 
 import { sourceTemplateSourcesMock } from "./data/sourceTemplateSources.mock";
 
@@ -18,12 +25,6 @@ import {
   createSourceTemplateUsedNewsMock,
   deleteSourceTemplateUsedNews,
 } from "./data/SourceTemplateUsedNews.mock";
-
-import {
-  findSourceTemplate,
-  saveStoredSourceTemplate,
-  deleteStoredSourceTemplates,
-} from "./data/sourceTemplateStorage";
 
 import {
   facilityNewsTypeOptions,
@@ -35,7 +36,9 @@ import {
 import type {
   TemplateFormData,
   TemplateFormMode,
+  TemplateSource,
 } from "../../../types/template.types";
+import type { StoredSourceTemplate } from "./types/sourceTemplate.types";
 
 import "./SourceTemplateFormPage.css";
 
@@ -55,26 +58,100 @@ const filterOptions = {
 function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
   const navigate = useNavigate();
   const { setActions } = useActionPanel();
+  const { selectedFacilityId, selectedFacility, facilities } = useFacility();
 
   const { templateId } = useParams<{
     templateId: string;
   }>();
 
   const [activeTab, setActiveTab] = useState<DetailTab>("information");
-
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const [template, setTemplate] = useState<StoredSourceTemplate | undefined>(
+    undefined,
+  );
+  const [loading, setLoading] = useState<boolean>(false);
+  const [sources, setSources] = useState<TemplateSource[]>(sourceTemplateSourcesMock);
 
   const isCreate = mode === "create";
   const isEdit = mode === "edit";
   const isView = mode === "view";
 
-  // Lấy dữ liệu bản mẫu
-  const template = useMemo(() => {
+  // Nạp danh sách media từ API làm sources cho template
+  useEffect(() => {
+    let isMounted = true;
+    const fetchSources = async () => {
+      try {
+        const mediaItems = await mediaApi.getAll();
+        if (isMounted && mediaItems && mediaItems.length > 0) {
+          const mappedSources: TemplateSource[] = mediaItems.map((item) => {
+            let type: "video" | "audio" | "image" = "image";
+            const lowerType = (item.fileType || "").toLowerCase();
+            if (lowerType.includes("video") || item.sourceType === 1) {
+              type = "video";
+            } else if (lowerType.includes("audio") || item.sourceType === 2) {
+              type = "audio";
+            }
+
+            return {
+              id: item.id,
+              name: item.mediaName,
+              type,
+              thumbnail:
+                item.url ||
+                "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=640&q=80",
+              url: item.url || "",
+              resolution: ["1920 x 1080"],
+              createdBy: item.createdBy || undefined,
+              createdAt: item.createdAt,
+            };
+          });
+
+          setSources(mappedSources);
+        }
+      } catch (err) {
+        console.warn("Không thể nạp media làm nguồn template, sử dụng fallback:", err);
+      }
+    };
+
+    fetchSources();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Nạp dữ liệu bản mẫu từ API
+  useEffect(() => {
     if (isCreate || !templateId) {
-      return undefined;
+      setTemplate(undefined);
+      return;
     }
 
-    return findSourceTemplate(templateId);
+    let isMounted = true;
+    const fetchTemplateDetail = async () => {
+      try {
+        setLoading(true);
+        const res = await templateApi.getById(templateId);
+        if (isMounted && res) {
+          setTemplate(mapTemplateResponseToStoredSourceTemplate(res));
+        }
+      } catch (error) {
+        console.error("Lỗi khi tải chi tiết bản mẫu:", error);
+        message.error("Không tìm thấy hoặc không thể tải chi tiết bản mẫu");
+        if (isMounted) {
+          setTemplate(undefined);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchTemplateDetail();
+    return () => {
+      isMounted = false;
+    };
   }, [isCreate, templateId]);
 
   const isInUse = template?.usageStatus === "in_use";
@@ -102,19 +179,35 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
   };
 
   // Thêm hoặc cập nhật bản mẫu
-  const handleSave = (data: TemplateFormData) => {
+  const handleSave = async (data: TemplateFormData) => {
     try {
-      if (isCreate) {
-        saveStoredSourceTemplate(data);
+      // Xác định facilityId hợp lệ
+      const facilityId =
+        selectedFacilityId ||
+        selectedFacility?.id ||
+        (facilities && facilities[0]?.id);
 
+      if (!facilityId) {
+        message.error("Vui lòng chọn cơ sở hợp lệ trước khi tạo bản mẫu");
+        return;
+      }
+
+      const orgId = selectedFacility?.organizationId || null;
+      const requestPayload = mapFormDataToTemplateUpsertRequest(
+        data,
+        facilityId,
+        orgId,
+      );
+
+      if (isCreate) {
+        const created = await templateApi.create(requestPayload);
         message.success("Thêm bản mẫu thành công");
-        navigate("/sources/templates");
+        navigate(`/sources/templates/${created.id}`);
         return;
       }
 
       if (isEdit && templateId) {
-        saveStoredSourceTemplate(data, templateId);
-
+        await templateApi.update(templateId, requestPayload);
         message.success("Cập nhật bản mẫu thành công");
         navigate(`/sources/templates/${templateId}`);
       }
@@ -130,15 +223,13 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
   };
 
   // Xóa bản mẫu
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!templateId) return;
 
     try {
-      deleteStoredSourceTemplates([templateId]);
-
+      await templateApi.delete(templateId);
       setDeleteOpen(false);
       message.success("Xóa bản mẫu thành công");
-
       navigate("/sources/templates");
     } catch (error) {
       message.error(
@@ -171,6 +262,14 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
       setActions([]);
     };
   }, [setActions, template, isInUse, isView, activeTab]);
+
+  if (loading) {
+    return (
+      <div className="source-template-detail__loading" style={{ textAlign: "center", padding: "100px 0" }}>
+        <Spin size="large" tip="Đang tải thông tin bản mẫu..." />
+      </div>
+    );
+  }
 
   // Không tìm thấy bản mẫu
   if (!isCreate && !template) {
@@ -227,7 +326,7 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
       {(!isView || activeTab === "information") && (
         <TemplateForm
           mode={mode}
-          sources={sourceTemplateSourcesMock}
+          sources={sources}
           initialData={template}
           onCancel={handleCancel}
           onSave={handleSave}

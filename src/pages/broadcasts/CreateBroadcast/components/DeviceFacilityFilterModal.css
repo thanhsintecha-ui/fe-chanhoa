@@ -1,0 +1,256 @@
+.device-facility-filter-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 580px;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+  border: 1px solid #f0f0f0;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  animation: fadeInDown 0.18s ease-out;
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.device-facility-filter-body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 340px;
+  max-height: 400px;
+}
+
+/* CỘT TRÁI: NHÓM THIẾT BỊ */
+.device-group-col {
+  padding: 14px 12px;
+  border-right: 1px solid #f0f0f0;
+  display: flex;
+  flex-direction: column;
+}
+
+.filter-col-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #595959;
+  margin-bottom: 10px;
+}
+
+.filter-search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin-bottom: 10px;
+}
+
+.filter-search-input-wrap input {
+  border: none;
+  outline: none;
+  font-size: 12px;
+  width: 100%;
+  color: #262626;
+  background: transparent;
+}
+
+.filter-search-input-wrap input::placeholder {
+  color: #bfbfbf;
+}
+
+.device-group-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.device-group-list::-webkit-scrollbar,
+.facility-tree-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.device-group-list::-webkit-scrollbar-thumb,
+.facility-tree-scroll::-webkit-scrollbar-thumb {
+  background: #e2e8f0;
+  border-radius: 4px;
+}
+
+.device-group-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #595959;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.device-group-item:hover {
+  background: #fbfbfb;
+  color: #ee6b2d;
+}
+
+.device-group-item--active {
+  background: #fff7f2;
+  color: #ee6b2d;
+  font-weight: 600;
+}
+
+/* CỘT PHẢI: CƠ SỞ */
+.facility-tree-col {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.facility-tree-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+}
+
+/* Header cấp cao nhất (Thanh cam) */
+.facility-top-header {
+  background: #ee6b2d;
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.facility-top-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.facility-top-header-count {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.95;
+}
+
+/* Tree Nodes */
+.facility-tree-node {
+  display: flex;
+  flex-direction: column;
+}
+
+.facility-tree-row {
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: #262626;
+  gap: 6px;
+  transition: background 0.15s ease;
+}
+
+.facility-tree-row:hover {
+  background: #f8fafc;
+}
+
+.facility-tree-row-expand-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #8c8c8c;
+  padding: 0;
+}
+
+.facility-tree-children {
+  display: flex;
+  flex-direction: column;
+  padding-left: 20px;
+}
+
+/* Custom Checkbox inside orange header */
+.facility-top-header input[type="checkbox"] {
+  accent-color: #ffffff;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.facility-tree-row input[type="checkbox"] {
+  accent-color: #ee6b2d;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+/* FOOTER */
+.device-facility-filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-top: 1px solid #f0f0f0;
+  background: #ffffff;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+.filter-reset-btn {
+  background: transparent;
+  border: none;
+  color: #ee6b2d;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: opacity 0.15s ease;
+}
+
+.filter-reset-btn:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.filter-apply-btn {
+  background: #ee6b2d;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.filter-apply-btn:hover {
+  background: #d85a1f;
+}
+

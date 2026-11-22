@@ -111,3 +111,22 @@ export interface UpdateDeviceRequest extends CreateDeviceRequest {
   playStatus?: string | null;
   lastOnlineAt?: string | null;
 }
+
+export interface DeviceMapItem {
+  deviceId: string;
+  deviceCode: string;
+  deviceName: string;
+  organizationId: string;
+  facilityId: string;
+  latitude: number;
+  longitude: number;
+  installationAddress?: string | null;
+  connectionStatus: string;
+  playStatus: string;
+  lastOnlineAt?: string | null;
+}
+
+export interface GetDeviceMapParams {
+  organizationId?: string;
+  facilityId?: string;
+}

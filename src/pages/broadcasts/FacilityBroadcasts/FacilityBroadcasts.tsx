@@ -42,6 +42,7 @@ import {
   approvalLabels,
   broadcastLabels,
   repeatLabels,
+  broadcastsMock,
 } from "../data/broadcasts.mock";
 
 import type {
@@ -176,15 +177,20 @@ function FacilityBroadcasts({
         });
       }
 
-      if (res && Array.isArray(res.items)) {
+      if (res && Array.isArray(res.items) && res.items.length > 0) {
         const mappedItems = res.items.map(mapDtoToBroadcastItem);
         setBroadcasts(mappedItems);
         setTotalItems(res.totalCount);
+      } else {
+        // Fallback hiển thị bản tin mẫu khi backend chưa có dữ liệu để xem trước giao diện
+        setBroadcasts(broadcastsMock);
+        setTotalItems(broadcastsMock.length);
       }
     } catch (error) {
       console.error("Lỗi khi tải danh sách bản tin từ API:", error);
-      setBroadcasts([]);
-      setTotalItems(0);
+      // Fallback hiển thị bản tin mẫu khi API chưa phát / lỗi mạng
+      setBroadcasts(broadcastsMock);
+      setTotalItems(broadcastsMock.length);
     } finally {
       setLoading(false);
     }

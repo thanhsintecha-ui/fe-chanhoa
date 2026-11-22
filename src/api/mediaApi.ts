@@ -108,4 +108,5 @@ const mediaApi = {
   },
 };
 
+export { mediaApi };
 export default mediaApi;

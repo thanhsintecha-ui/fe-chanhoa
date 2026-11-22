@@ -16,6 +16,7 @@ import AppTable from "../../../../components/common/AppTable";
 import AppTableActions from "../../../../components/common/AppTableActions";
 
 import { useActionPanel } from "../../../../contexts/ActionPanelContext";
+import { useFacility } from "../../../../contexts/FacilityContext";
 
 import ReportCharts from "../ReportCharts/ReportCharts";
 
@@ -25,13 +26,12 @@ import type {
   ReportCircleData,
 } from "../ReportCharts/ReportCharts";
 
-import {
-  facilityReportsMock,
-  facilityProviderStatisticsMock,
-  facilityCircleStatisticsMock,
-} from "../../data/reports.mock";
-
-import type { FacilityReportItem } from "../../types/report.types";
+import { reportApi } from "../../../../api/reportApi";
+import type {
+  FacilityReportItem,
+  FacilityProviderStatistic,
+  FacilityCircleStatistic,
+} from "../../types/report.types";
 
 import "./FacilityReport.css";
 
@@ -66,17 +66,50 @@ const facilityBarSeries: ReportBarSeries[] = [
 
 function FacilityReport() {
   const { setActions } = useActionPanel();
+  const { selectedFacility } = useFacility();
+
+  const [reports, setReports] = useState<FacilityReportItem[]>([]);
+  const [providerStats, setProviderStats] = useState<
+    FacilityProviderStatistic[]
+  >([]);
+  const [circleStats, setCircleStats] = useState<FacilityCircleStatistic[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   // Bộ lọc ngày, giờ và từ khóa
-  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(
-    dayjs("2021-10-10"),
-  );
-
-  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(
-    dayjs().hour(14).minute(4).second(30),
-  );
-
+  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(dayjs());
+  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(dayjs());
   const [keyword, setKeyword] = useState("");
+
+  // Nạp dữ liệu báo cáo từ API
+  useEffect(() => {
+    let isMounted = true;
+    const fetchReportData = async () => {
+      try {
+        setLoading(true);
+        const data = await reportApi.getFacilityReports(
+          selectedFacility?.organizationId || undefined,
+        );
+
+        if (isMounted) {
+          setReports(data.items);
+          setProviderStats(data.providerStats);
+          setCircleStats(data.circleStats);
+        }
+      } catch (err) {
+        console.error("Lỗi khi tải báo cáo cơ sở:", err);
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchReportData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedFacility?.organizationId]);
 
   // Đăng ký nút xuất báo cáo với MainLayout
   useEffect(() => {
@@ -91,7 +124,6 @@ function FacilityReport() {
       },
     ]);
 
-    // Xóa action khi rời tab Cơ sở
     return () => {
       setActions([]);
     };
@@ -102,13 +134,13 @@ function FacilityReport() {
     const search = keyword.trim().toLowerCase();
 
     if (!search) {
-      return facilityReportsMock;
+      return reports;
     }
 
-    return facilityReportsMock.filter((item) =>
+    return reports.filter((item) =>
       item.facilityName.toLowerCase().includes(search),
     );
-  }, [keyword]);
+  }, [reports, keyword]);
 
   // Lọc dữ liệu biểu đồ cột theo danh sách cơ sở
   const filteredProviderStatistics = useMemo(() => {
@@ -116,10 +148,10 @@ function FacilityReport() {
       filteredReports.map((item) => item.facilityName),
     );
 
-    return facilityProviderStatisticsMock.filter((item) =>
+    return providerStats.filter((item) =>
       facilityNames.has(item.facilityName),
     );
-  }, [filteredReports]);
+  }, [filteredReports, providerStats]);
 
   // Lọc dữ liệu biểu đồ tròn theo danh sách cơ sở
   const filteredCircleStatistics = useMemo(() => {
@@ -127,10 +159,10 @@ function FacilityReport() {
       filteredReports.map((item) => item.facilityName),
     );
 
-    return facilityCircleStatisticsMock.filter((item) =>
+    return circleStats.filter((item) =>
       facilityNames.has(item.facilityName),
     );
-  }, [filteredReports]);
+  }, [filteredReports, circleStats]);
 
   // Chuyển dữ liệu biểu đồ cột sang cấu trúc dùng chung
   const facilityBarData: ReportBarData[] = useMemo(
@@ -207,14 +239,14 @@ function FacilityReport() {
 
   return (
     <div className="facility-report">
-      <div className="facility-report__content">
-        {/* Bên trái: Bộ lọc và bảng */}
+      <div className="facility-report__layout">
+        {/* Bên trái: Bộ lọc, tìm kiếm và bảng dữ liệu */}
         <div className="facility-report__left">
-          <h2 className="facility-report__heading">Báo cáo về cơ sở</h2>
-
-          {/* Bộ lọc ngày và giờ */}
-          <AppFilter showActions={false} className="facility-report__filter">
-            <AppFilterField width={210}>
+          <AppFilter
+            showActions={false}
+            gap={16}
+            className="facility-report__filters">
+            <AppFilterField width={222}>
               <label className="facility-report__label">Chọn ngày</label>
 
               <AppDatePicker
@@ -258,6 +290,7 @@ function FacilityReport() {
               rowKey="id"
               selectable={false}
               pagination={false}
+              loading={loading}
             />
           </div>
         </div>

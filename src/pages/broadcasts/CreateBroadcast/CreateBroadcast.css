@@ -205,6 +205,87 @@
   color: #ffffff;
 }
 
+.recent-schedule-btn--applied {
+  background: #f26d21 !important;
+  border-color: #f26d21 !important;
+  color: #ffffff !important;
+}
+
+/* Warning alert banner lỗi quá ngày (Frame S13) */
+.recent-schedules-expired-banner {
+  background: #fffbe6;
+  border: 1px solid #ffe58f;
+  border-radius: 8px;
+  padding: 10px 16px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  animation: fadeInDown 0.2s ease-out;
+}
+
+.recent-schedules-expired-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.recent-schedules-expired-icon {
+  color: #faad14;
+  flex-shrink: 0;
+}
+
+.recent-schedules-expired-text {
+  margin: 0;
+  font-size: 13px;
+  color: #595959;
+  line-height: 1.4;
+}
+
+.recent-schedules-expired-text strong {
+  color: #262626;
+  font-weight: 600;
+}
+
+.recent-schedules-expired-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.recent-schedules-expired-repick-btn {
+  background: transparent;
+  border: none;
+  color: #d45200;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  transition: opacity 0.15s;
+}
+
+.recent-schedules-expired-repick-btn:hover {
+  opacity: 0.8;
+}
+
+.recent-schedules-expired-undo-btn {
+  background: transparent;
+  border: none;
+  color: #666666;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s;
+}
+
+.recent-schedules-expired-undo-btn:hover {
+  color: #262626;
+}
+
 .or-create-divider {
   display: flex;
   align-items: center;
@@ -235,12 +316,14 @@
 .broadcast-col-card {
   background: #ffffff;
   border-radius: 12px;
-  padding: 18px 16px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  border: 1px solid #fce2d3;
+  padding: 17px;
+  box-shadow: 0px 4px 10px rgba(242, 199, 178, 0.45);
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-height: 480px;
+  box-sizing: border-box;
 }
 
 .broadcast-col-header-row {
@@ -252,10 +335,11 @@
 }
 
 .broadcast-col-title {
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 700;
-  color: #ee6b2d;
+  color: #f26d21;
   margin: 0;
+  line-height: 1.36;
 }
 
 .broadcast-col-hint {
@@ -497,66 +581,79 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid #c2c2c2;
   background: #ffffff;
   cursor: pointer;
   transition: all 0.2s;
+  height: 48px;
+  box-sizing: border-box;
+  gap: 12px;
 }
 
 .time-option-card:hover {
-  border-color: #ffd5b8;
+  border-color: #f26d21;
 }
 
 .time-option-card--selected {
-  border: 1.5px solid #ee6b2d;
-  background: #fffcf9;
+  border: 1px solid #f26d21;
+  background: #fff9f5;
+  box-shadow: inset 3px 0px 0px 0px #f26e21;
 }
 
 .time-option-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 
 .time-option-radio {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  border: 1.5px solid #d9d9d9;
+  border: 1px solid #f26d21;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .time-option-card--selected .time-option-radio {
-  border-color: #ee6b2d;
+  border: 1.5px solid #f26d21;
 }
 
 .time-option-radio-dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #ee6b2d;
+  background: #f26d21;
 }
 
 .time-option-title {
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
-  color: #262626;
+  color: #0a0a0a;
+  line-height: 1.36;
+}
+
+.time-option-card--selected .time-option-title {
+  color: #f26d21;
 }
 
 .time-option-tag {
-  font-size: 11px;
-  color: #ee6b2d;
-  font-weight: 500;
+  font-size: 14px;
+  color: #666666;
+  font-weight: 400;
+  line-height: 1.36;
+  margin-left: auto;
 }
 
-.time-option-sub {
-  font-size: 11px;
-  color: #8c8c8c;
+.time-option-card--selected .time-option-tag {
+  color: #e05200;
+  font-weight: 600;
 }
 
 .col-card-footer {
@@ -936,13 +1033,24 @@
 }
 
 .sticky-priority-tag {
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-  color: #52c41a;
   padding: 1px 8px;
   border-radius: 4px;
   font-size: 11px;
   font-weight: 500;
+  display: inline-block;
+  line-height: 1.4;
+}
+
+.sticky-priority-tag--normal {
+  background: #f0f5ff;
+  border: 1px solid #adc6ff;
+  color: #2f54eb;
+}
+
+.sticky-priority-tag--priority {
+  background: #f6ffed;
+  border: 1px solid #b7eb8f;
+  color: #52c41a;
 }
 
 .sticky-summary-line2 {
@@ -951,6 +1059,145 @@
   gap: 8px;
   font-size: 12px;
   color: #8c8c8c;
+}
+
+/* Inline Edit Footer (Frames S28 & S19) */
+.sticky-inline-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #262626;
+}
+
+.sticky-inline-label {
+  font-size: 13px;
+  color: #666666;
+  flex-shrink: 0;
+}
+
+.sticky-inline-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #c2c2c2;
+  border-radius: 4px;
+  height: 32px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  width: 250px;
+  transition: border-color 0.15s ease;
+}
+
+.sticky-inline-input-wrap:focus-within {
+  border-color: #f26d21;
+}
+
+.sticky-inline-input-wrap--error {
+  border-color: #ff4d4f !important;
+}
+
+.sticky-inline-error-icon {
+  color: #ff4d4f;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+.sticky-inline-input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  font-size: 13px;
+  color: #0a0a0a;
+  padding: 0;
+}
+
+.sticky-inline-input::placeholder {
+  color: #8c8c8c;
+}
+
+.sticky-inline-input-wrap--error .sticky-inline-input::placeholder {
+  color: #ff4d4f;
+}
+
+.sticky-inline-select {
+  height: 32px;
+  border: 1px solid #c2c2c2;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 0 10px;
+  font-size: 13px;
+  color: #0a0a0a;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.sticky-inline-select:focus {
+  border-color: #f26d21;
+}
+
+.sticky-inline-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.sticky-inline-btn--save {
+  background: #8c8c8c;
+  border: none;
+  color: #ffffff;
+}
+
+.sticky-inline-btn--save:not(.sticky-inline-btn--disabled) {
+  background: #f26d21;
+  color: #ffffff;
+}
+
+.sticky-inline-btn--save:not(.sticky-inline-btn--disabled):hover {
+  background: #e05200;
+}
+
+.sticky-inline-btn--disabled {
+  background: #d9d9d9 !important;
+  color: #ffffff !important;
+  cursor: not-allowed;
+  border: none;
+}
+
+.sticky-inline-btn--cancel {
+  background: #ffffff;
+  border: 1px solid #c2c2c2;
+  color: #f26d21;
+}
+
+.sticky-inline-btn--cancel:hover {
+  border-color: #f26d21;
+  background: #fff9f5;
+}
+
+/* Date error Cột 3 */
+.date-range-input-box--error {
+  border-color: #ff4d4f !important;
+}
+
+.date-range-error-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ff4d4f;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 6px;
 }
 
 .sticky-edit-link {
@@ -1091,6 +1338,342 @@
   padding: 0;
 }
 
+.facility-quick-create-btn--inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #ee6b2d;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #ee6b2d;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.facility-quick-create-btn--inline:hover {
+  background: #fff8f2;
+  text-decoration: none;
+}
+
+/* Nút clear trong ô tìm kiếm */
+.col-search-clear-btn {
+  background: transparent;
+  border: none;
+  color: #8c8c8c;
+  cursor: pointer;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease;
+}
+
+.col-search-clear-btn:hover {
+  color: #262626;
+}
+
+/* Empty search state Cột Thiết bị */
+.device-empty-search-card {
+  border: 1px dashed #d9d9d9;
+  border-radius: 8px;
+  background: #fafafa;
+  padding: 32px 16px;
+  margin: 12px 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.device-empty-search-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px solid #d9d9d9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8c8c8c;
+  margin-bottom: 14px;
+}
+
+.device-empty-search-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #262626;
+  margin-bottom: 6px;
+}
+
+.device-empty-search-desc {
+  font-size: 12px;
+  color: #595959;
+  max-width: 320px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.device-empty-search-reset-btn {
+  background: #ffffff;
+  color: #ee6b2d;
+  border: 1px solid #ee6b2d;
+  border-radius: 6px;
+  padding: 6px 18px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.device-empty-search-reset-btn:hover {
+  background: #fff8f2;
+}
+
+/* Date Range Picker for Phát nhiều ngày */
+.date-range-picker-container {
+  margin-top: 10px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.date-range-input-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1px solid #f26d21;
+  border-radius: 6px;
+  padding: 6px 14px;
+  height: 44px;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.date-range-input-box:hover,
+.date-range-input-box--active {
+  border-color: #e05200;
+  box-shadow: 0 0 0 2px rgba(242, 109, 33, 0.1);
+}
+
+.date-range-text-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.date-range-start-text {
+  font-size: 14px;
+  color: #4d4d4d;
+  font-weight: 400;
+}
+
+.date-range-arrow {
+  color: #8c8c8c;
+  font-size: 14px;
+  margin: 0 4px;
+}
+
+.date-range-badge {
+  border-radius: 4px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.date-range-badge--active {
+  background: #fef1e9;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e05200;
+}
+
+.date-range-badge--inactive {
+  background: transparent;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #4d4d4d;
+}
+
+.date-range-badge--inactive:hover {
+  color: #e05200;
+}
+
+.date-range-end-badge {
+  background: #fef1e9;
+  border-radius: 4px;
+  height: 32px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e05200;
+}
+
+.date-range-desc-text {
+  font-size: 12px;
+  color: #666666;
+  line-height: 1.36;
+  margin-top: 2px;
+}
+
+.date-range-desc-text strong {
+  color: #0a0a0a;
+  font-weight: 600;
+}
+
+/* Cột Thời gian phát: không giới hạn overflow để popover lịch hiển thị trọn vẹn */
+.broadcast-col-card--time {
+  overflow: visible;
+  position: relative;
+}
+
+.col-items-list--time {
+  overflow: visible !important;
+  max-height: none !important;
+}
+
+/* Popover Calendar (Figma spec: node 26758:73403) */
+.custom-calendar-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 353px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 2px 2px 15px 0px rgba(70, 64, 67, 0.1);
+  border: 1px solid #f0f0f0;
+  z-index: 1070;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  animation: fadeInDown 0.15s ease-out;
+}
+
+.custom-calendar-header {
+  height: 45px;
+  border-bottom: 1px solid #f26d21;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px 4px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+.custom-calendar-month-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f26d21;
+  text-align: center;
+  line-height: 1.36;
+}
+
+.custom-calendar-nav-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #f26d21;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+
+.custom-calendar-nav-btn:hover {
+  background: #fff5ed;
+}
+
+.custom-calendar-banner {
+  background: #fff9f5;
+  border: none;
+  border-radius: 6px;
+  height: 28.8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #e05200;
+  font-weight: 600;
+  margin-bottom: 14px;
+  box-sizing: border-box;
+}
+
+.custom-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 8px;
+  text-align: center;
+}
+
+.custom-calendar-weekday {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f26d21;
+  padding: 0 0 4px 0;
+  text-align: center;
+  line-height: 1.36;
+}
+
+.custom-calendar-day {
+  height: 36px;
+  width: 36px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 400;
+  color: #666666;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+  line-height: 1.36;
+  box-sizing: border-box;
+}
+
+.custom-calendar-day:hover {
+  background: #fef1e9;
+}
+
+.custom-calendar-day--outside {
+  color: #c2c2c2 !important;
+}
+
+.custom-calendar-day--selected {
+  background: #f58a4d !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border-radius: 8px !important;
+}
+
+.custom-calendar-day--in-range {
+  background: #fff9f5;
+  color: #e05200;
+  border-radius: 0;
+  width: 100%;
+}
+
 .facility-quick-create-btn:hover {
   text-decoration: underline;
 }
@@ -1224,6 +1807,105 @@
 .delete-modal-btn--confirm:hover {
   background: #d9363e;
   border-color: #d9363e;
+}
+
+/* Validation Error State (Figma Node S23 - Thiếu thông tin báo lỗi) */
+.broadcast-col-card--error {
+  border: 1.5px solid #ff4d4f !important;
+}
+
+.broadcast-col-error-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ff4d4f;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: -4px;
+  margin-bottom: 2px;
+  animation: fadeInDown 0.15s ease-out;
+}
+
+/* Top-Right Toast Notification */
+.broadcast-toast-error {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 1200;
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 380px;
+  max-width: 90vw;
+  box-sizing: border-box;
+  animation: toastSlideIn 0.25s ease-out;
+}
+
+.broadcast-toast-icon-wrap {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.broadcast-toast-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.broadcast-toast-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0a0a0a;
+  margin: 0;
+  line-height: 1.36;
+}
+
+.broadcast-toast-desc {
+  font-size: 12px;
+  color: #666666;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.broadcast-toast-close {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #8c8c8c;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+
+.broadcast-toast-close:hover {
+  color: #0a0a0a;
+}
+
+@keyframes toastSlideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
 @media (max-width: 1200px) {

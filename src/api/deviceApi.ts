@@ -6,6 +6,8 @@ import type {
   GetDevicesParams,
   CreateDeviceRequest,
   UpdateDeviceRequest,
+  DeviceMapItem,
+  GetDeviceMapParams,
 } from "../types/device.types";
 
 const deviceApi = {
@@ -76,6 +78,22 @@ const deviceApi = {
       throw new Error(response.data.message || "Không thể xóa thiết bị");
     }
   },
+
+  getMap: async (params?: GetDeviceMapParams): Promise<DeviceMapItem[]> => {
+    const response = await axiosInstance.get<ApiResponse<DeviceMapItem[]>>(
+      "/devices/map",
+      { params },
+    );
+
+    if (!response.data.success) {
+      throw new Error(
+        response.data.message || "Không thể tải bản đồ thiết bị",
+      );
+    }
+
+    return response.data.data;
+  },
 };
 
+export { deviceApi };
 export default deviceApi;

@@ -23,4 +23,5 @@ const deviceVendorApi = {
   },
 };
 
+export { deviceVendorApi };
 export default deviceVendorApi;
