@@ -23,6 +23,17 @@ export interface RoleDetail extends Role {
   permissions: Permission[];
 }
 
+export interface RoleCreateDto {
+  roleCode: string;
+  roleName: string;
+  description?: string | null;
+  organizationId?: string | null;
+}
+
+export interface AssignPermissionsDto {
+  permissionIds: string[];
+}
+
 function unwrapResponse<T>(response: ApiResponse<T>): T {
   if (!response.success || response.data === null) {
     throw new Error(response.message || "Yêu cầu thất bại.");
@@ -50,11 +61,34 @@ export const rolesApi = {
     return unwrapResponse(response.data);
   },
 
+  // Tạo mới vai trò
+  createRole: async (dto: RoleCreateDto): Promise<Role> => {
+    const response = await axiosInstance.post<ApiResponse<Role>>(
+      "/Roles",
+      dto,
+    );
+
+    return unwrapResponse(response.data);
+  },
+
   // Lấy toàn bộ danh mục quyền
   getPermissions: async (): Promise<Permission[]> => {
     const response =
       await axiosInstance.get<ApiResponse<Permission[]>>("/Roles/permissions");
 
     return unwrapResponse(response.data);
+  },
+
+  // Gán quyền cho vai trò
+  assignPermissions: async (
+    id: string,
+    dto: AssignPermissionsDto,
+  ): Promise<void> => {
+    const response = await axiosInstance.post<ApiResponse<unknown>>(
+      `/Roles/${encodeURIComponent(id)}/permissions`,
+      dto,
+    );
+
+    unwrapResponse(response.data);
   },
 };

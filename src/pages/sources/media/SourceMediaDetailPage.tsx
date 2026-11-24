@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { message } from "antd";
+import { Empty, message, Spin } from "antd";
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -15,12 +15,10 @@ import MediaSharedFacilities from "../../../components/media/MediaSharedFaciliti
 import type { SharedFacility } from "../../../components/media/MediaSharedFacilities/MediaSharedFacilities";
 import { ROUTES } from "../../../constants/route.constants";
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
-import {
-  createMediaBroadcastUsageMock,
-  createMediaSharedFacilitiesMock,
-} from "./data/sourceMedia.mock";
-import { useSourceMediaStore } from "./data/sourceMedia.store";
-import type { MediaBroadcastUsageItem } from "./types/sourceMedia.types";
+import mediaApi from "../../../api/mediaApi";
+import { broadcastApi } from "../../../api/broadcastApi";
+import { mapMediaApiItemToSourceMediaItem } from "./utils/mediaMapper";
+import type { SourceMediaItem } from "./types/sourceMedia.types";
 import "./SourceMediaDetailPage.css";
 
 const TABS: AppTabItem[] = [
@@ -33,39 +31,17 @@ const approvalLabels: Record<string, string> = {
   approved: "Đã duyệt",
   rejected: "Từ chối duyệt",
 };
-const playLabels: Record<string, string> = {
-  playing: "Đang phát",
-  paused: "Tạm ngưng",
-  waiting: "Chờ phát",
-  ended: "Đã kết thúc",
-  not_started: "Chưa phát",
-  upcoming: "Sắp tới lịch",
-  cancelled: "Đã hủy",
-};
 
-function toBroadcastItem(item: MediaBroadcastUsageItem): BroadcastItem {
-  return {
-    id: item.id,
-    name: item.title,
-    type: item.broadcastType === "priority" ? "Tin ưu tiên" : "Tin thường",
-    approvalStatus: approvalLabels[item.approvalStatus] ?? item.approvalStatus,
-    playStatus: item.playStatus
-      ? (playLabels[item.playStatus] ?? item.playStatus)
-      : "-",
-    startDate: item.startDate,
-    endDate: item.endDate,
-    broadcastTime: item.playTimeSlots.join(", ") || "-",
-    location: item.facilitiesText,
-  };
-}
 
 function SourceMediaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { setActions } = useActionPanel();
   const [messageApi, contextHolder] = message.useMessage();
-  const { getMediaById, deleteMediaByIds } = useSourceMediaStore();
-  const media = id ? getMediaById(id) : undefined;
+
+  const [loading, setLoading] = useState(true);
+  const [media, setMedia] = useState<SourceMediaItem | null>(null);
+  const [broadcastData, setBroadcastData] = useState<BroadcastItem[]>([]);
 
   const [activeTab, setActiveTab] = useState("broadcasts");
   const [compact, setCompact] = useState(false);
@@ -74,31 +50,85 @@ function SourceMediaDetailPage() {
     type: "cancel" | "delete";
     ids: string[];
   } | null>(null);
-  const [broadcastsByMediaId, setBroadcastsByMediaId] = useState<
-    Record<string, MediaBroadcastUsageItem[]>
-  >({});
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const broadcasts = useMemo(() => {
-    if (!id) return [];
-    return broadcastsByMediaId[id] ?? createMediaBroadcastUsageMock(id);
-  }, [broadcastsByMediaId, id]);
+  // Nạp chi tiết media từ API
+  useEffect(() => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
 
-  const broadcastData = useMemo(
-    () => broadcasts.map(toBroadcastItem),
-    [broadcasts],
-  );
+    let isMounted = true;
+    setLoading(true);
+
+    const loadData = async () => {
+      let currentMediaName = "";
+      try {
+        const item = await mediaApi.getById(id);
+        if (isMounted && item) {
+          currentMediaName = item.mediaName;
+          setMedia(mapMediaApiItemToSourceMediaItem(item));
+        }
+      } catch (err) {
+        console.warn("Không thể tải chi tiết media từ API:", err);
+        if (isMounted) {
+          setMedia(null);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+
+      // Nạp danh sách bản tin liên quan
+      try {
+        const broadcastRes = await broadcastApi.getList({ pageIndex: 1, pageSize: 100 });
+        if (isMounted && broadcastRes?.items) {
+          const matched = broadcastRes.items
+            .filter((b) => b.description?.includes(id) || (currentMediaName && b.broadcastName?.includes(currentMediaName)))
+            .map((b) => ({
+              id: b.id,
+              name: b.broadcastName,
+              type: (b.isPriority ? "Tin ưu tiên" : "Tin thường") as
+                | "Tin ưu tiên"
+                | "Tin thường",
+              approvalStatus: b.status,
+              playStatus: b.status,
+              startDate: b.createdAt ? b.createdAt.substring(0, 10) : null,
+              endDate: null,
+              broadcastTime: "-",
+              location: b.facilityName || "-",
+            }));
+          setBroadcastData(matched);
+        }
+      } catch (err) {
+        console.warn("Không thể tải bản tin liên quan:", err);
+        if (isMounted) {
+          setBroadcastData([]);
+        }
+      }
+    };
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
 
   const sharedData = useMemo<SharedFacility[]>(() => {
-    if (!id) return [];
-    return createMediaSharedFacilitiesMock(id).map((item) => ({
-      id: item.id,
-      facilityName: item.facilityName,
-      sharedAt: item.sharedAt,
-      status:
-        item.receiveStatus === "received" ? "Đã tiếp nhận" : "Chưa tiếp nhận",
+    if (!media || !media.sharedArea || media.sharedArea === "Chưa chia sẻ" || media.sharedArea === "Toàn hệ thống") {
+      return [];
+    }
+    const names = media.sharedArea.split(",").map((s) => s.trim()).filter(Boolean);
+    return names.map((name, index) => ({
+      id: `shared-${index}`,
+      facilityName: name,
+      sharedAt: media.createdAt ? media.createdAt.substring(0, 10) : "-",
+      status: "Đã tiếp nhận",
     }));
-  }, [id]);
+  }, [media]);
 
   const overview = useMemo<MediaOverviewDisplay | null>(() => {
     if (!media) return null;
@@ -158,10 +188,18 @@ function SourceMediaDetailPage() {
     return () => scrollParent.removeEventListener("scroll", onScroll);
   }, [id]);
 
+  if (loading) {
+    return (
+      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 400 }}>
+        <Spin size="large" tip="Đang tải chi tiết media..." />
+      </div>
+    );
+  }
+
   if (!media || !overview || !id) {
     return (
       <div className="source-media-detail source-media-detail--empty">
-        <p>Không tìm thấy thông tin file media.</p>
+        <Empty description="Không tìm thấy thông tin file media" />
         <button type="button" onClick={() => navigate(ROUTES.SOURCE_MEDIA)}>
           Quay lại danh sách
         </button>
@@ -169,36 +207,35 @@ function SourceMediaDetailPage() {
     );
   }
 
-  const confirmDeleteMedia = () => {
-    deleteMediaByIds([media.id]);
+  const confirmDeleteMedia = async () => {
+    if (!media) return;
+    try {
+      await mediaApi.delete(media.id);
+      messageApi.success("Đã xóa file media thành công");
+      navigate(ROUTES.SOURCE_MEDIA);
+    } catch (err: any) {
+      console.error("Lỗi khi xóa media:", err);
+      messageApi.error(`Không thể xóa media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`);
+    }
     setDeleteMediaOpen(false);
-    messageApi.success("Đã xóa file media thành công");
-    navigate(ROUTES.SOURCE_MEDIA);
   };
 
-  const confirmBroadcastAction = () => {
+  const confirmBroadcastAction = async () => {
     if (!pendingAction) return;
     const { ids, type } = pendingAction;
-    const selected = new Set(ids);
-    setBroadcastsByMediaId((prev) => {
-      const current = prev[media.id] ?? createMediaBroadcastUsageMock(media.id);
-      return {
-        ...prev,
-        [media.id]:
-          type === "cancel"
-            ? current.map((item) =>
-                selected.has(item.id)
-                  ? { ...item, playStatus: "cancelled" }
-                  : item,
-              )
-            : current.filter((item) => !selected.has(item.id)),
-      };
-    });
-    messageApi.success(
-      type === "cancel"
-        ? `Đã hủy ${ids.length} bản tin`
-        : `Đã xóa ${ids.length} bản tin`,
-    );
+    try {
+      if (type === "cancel") {
+        await Promise.all(ids.map((bid) => broadcastApi.cancel(bid, {})));
+        messageApi.success(`Đã hủy ${ids.length} bản tin thành công`);
+      } else {
+        await Promise.all(ids.map((bid) => broadcastApi.delete(bid)));
+        messageApi.success(`Đã xóa ${ids.length} bản tin thành công`);
+      }
+      setBroadcastData((prev) => prev.filter((item) => !ids.includes(item.id)));
+    } catch (err: any) {
+      console.error("Lỗi thao tác bản tin:", err);
+      messageApi.error(`Không thể thao tác bản tin: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`);
+    }
     setPendingAction(null);
   };
 

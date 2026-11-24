@@ -12,11 +12,13 @@ function DashboardStatCard({
   total,
   unit,
   className = "",
+  onClick,
 }: DashboardStatCardProps) {
   return (
     <Card
-      className={`stat-card stat-card--${variant} ${className}`}
+      className={`stat-card stat-card--${variant} ${onClick ? "stat-card--clickable" : ""} ${className}`}
       variant="borderless"
+      onClick={onClick}
       styles={{
         body: {
           padding: 0,

@@ -18,6 +18,9 @@ export interface MediaApiItem {
   organizationId: string | null;
   facilityId: string | null;
   createdBy: string | null;
+  createdByName?: string | null;
+  approvedByName?: string | null;
+  sharedFacilityNames?: string[];
   createdAt: string;
   updatedAt: string | null;
 }
@@ -41,9 +44,11 @@ export interface UpdateMediaRequest {
   frequencyHz?: number | null;
   categoryId?: string | null;
 }
-//Chưa có xóa
 export interface RejectMediaRequest {
   rejectionReason: string;
+}
+export interface ShareMediaRequest {
+  targetFacilityIds: string[];
 }
 type MediaListResponse = ApiResponse<MediaApiItem[]>;
 type MediaDetailResponse = ApiResponse<MediaApiItem>;
@@ -105,6 +110,16 @@ const mediaApi = {
     );
 
     return checkResult(response.data);
+  },
+  delete: async (id: string): Promise<void> => {
+    await axiosInstance.delete(`/media/${encodeURIComponent(id)}`);
+  },
+  share: async (id: string, targetFacilityIds: string[]): Promise<any> => {
+    const response = await axiosInstance.post(
+      `/media/${encodeURIComponent(id)}/share`,
+      { targetFacilityIds },
+    );
+    return response.data;
   },
 };
 

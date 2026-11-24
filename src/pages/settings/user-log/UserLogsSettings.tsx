@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import type { Dayjs } from "dayjs";
@@ -7,24 +7,35 @@ import AppTable from "../../../components/common/AppTable";
 import AppDateRangePicker from "../../../components/common/AppDateRangePicker";
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
 
-import type { UserLog } from "../types/userLogs.types";
-import { mockUserLogs } from "../data/userLogs.mock";
+import {
+  activityLogApi,
+  type DeviceActivityLogResponse,
+} from "../../../api/activityLogApi";
 
 import "./UserLogsSettings.css";
 
-const columns: ColumnsType<UserLog> = [
+interface LogDisplayItem {
+  id: string | number;
+  actor: string;
+  actionTime: string;
+  functionName: string;
+  oldContent: string;
+  newContent: string;
+}
+
+const columns: ColumnsType<LogDisplayItem> = [
   {
     title: "STT",
-    dataIndex: "id",
-    key: "id",
+    key: "stt",
     width: 70,
     align: "center",
+    render: (_val, _record, index) => index + 1,
   },
   {
     title: "Người tác động",
     dataIndex: "actor",
     key: "actor",
-    width: 150,
+    width: 170,
   },
   {
     title: "Thời gian tác động",
@@ -40,12 +51,7 @@ const columns: ColumnsType<UserLog> = [
     width: 200,
   },
   {
-    title: "Nội dung cũ",
-    dataIndex: "oldContent",
-    key: "oldContent",
-  },
-  {
-    title: "Nội dung mới",
+    title: "Nội dung / Chi tiết",
     dataIndex: "newContent",
     key: "newContent",
   },
@@ -53,6 +59,9 @@ const columns: ColumnsType<UserLog> = [
 
 function UserLogsSettings() {
   const { setActions } = useActionPanel();
+
+  const [logs, setLogs] = useState<LogDisplayItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null]>([
     null,
@@ -71,11 +80,39 @@ function UserLogsSettings() {
     };
   }, [setActions]);
 
+  // Nạp dữ liệu nhật ký hoạt động từ API
+  const fetchLogs = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await activityLogApi.getLogs().catch(() => []);
+
+      const mapped: LogDisplayItem[] = (data || []).map((item: DeviceActivityLogResponse) => ({
+        id: item.id,
+        actor: item.performedByName || item.performedBy || "Hệ thống",
+        actionTime: item.createdAt,
+        functionName: item.actionType || "Hoạt động thiết bị",
+        oldContent: item.result || "",
+        newContent: item.details || item.result || "Thực hiện thành công",
+      }));
+
+      setLogs(mapped);
+    } catch (err: unknown) {
+      console.error("Lỗi khi tải nhật ký hoạt động:", err);
+      setLogs([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
+
   // Lọc nhật ký theo khoảng thời gian
   const filteredLogs = useMemo(() => {
     const [startDate, endDate] = dateRange;
 
-    return mockUserLogs.filter((log) => {
+    return logs.filter((log) => {
       const logDate = dayjs(log.actionTime);
 
       if (startDate && logDate.isBefore(startDate, "day")) {
@@ -88,7 +125,7 @@ function UserLogsSettings() {
 
       return true;
     });
-  }, [dateRange]);
+  }, [logs, dateRange]);
 
   return (
     <div className="user-logs">
@@ -100,26 +137,24 @@ function UserLogsSettings() {
 
         <AppDateRangePicker
           value={dateRange}
-          onChange={(value) => {
-            setDateRange(value ?? [null, null]);
+          onChange={(dates) => {
+            setDateRange(dates || [null, null]);
             setCurrentPage(1);
           }}
         />
       </div>
 
-      {/* Bảng nhật ký */}
+      {/* Bảng dữ liệu nhật ký */}
       <div className="user-logs__table">
-        <AppTable<UserLog>
-          rowKey="id"
+        <AppTable<LogDisplayItem>
           columns={columns}
           dataSource={filteredLogs}
-          selectable={false}
+          rowKey="id"
+          loading={loading}
           pagination={{
             current: currentPage,
             pageSize,
             total: filteredLogs.length,
-            showSizeChanger: true,
-            pageSizeOptions: ["10", "20", "50"],
             onChange: (page, size) => {
               setCurrentPage(page);
               setPageSize(size);

@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Key } from "react";
 import { message } from "antd";
 import { useNavigate } from "react-router-dom";
+import dayjs from "dayjs";
 
 import TemplateList from "../../../components/templates/TemplateList";
+import { templateApi } from "../../../api/templateApi";
 
 import { createFacilityTemplatesMock } from "../data/facilitiesTemplates.mock";
 import {
@@ -25,9 +27,8 @@ interface FacilityTemplatesProps {
   onDeleteComplete?: () => void;
 }
 
-function loadFacilityTemplates(facilityId: string): FacilityTemplate[] {
+function loadFacilityTemplatesFallback(facilityId: string): FacilityTemplate[] {
   const deletedIds = new Set(getDeletedTemplateIds(facilityId));
-
   const mockTemplates = createFacilityTemplatesMock(facilityId);
 
   const storedTemplates = getStoredTemplates().filter(
@@ -45,7 +46,7 @@ function loadFacilityTemplates(facilityId: string): FacilityTemplate[] {
           ? `${template.screenWidth} x ${template.screenHeight}`
           : "-",
       createdAt: template.createdAt,
-      createdBy: "Tuyết Nguyễn",
+      createdBy: "Quản trị viên",
     }),
   );
 
@@ -69,26 +70,53 @@ function FacilityTemplates({
 }: FacilityTemplatesProps) {
   const navigate = useNavigate();
 
-  const [templates, setTemplates] = useState<FacilityTemplate[]>(() =>
-    loadFacilityTemplates(facility.id),
-  );
+  const [templates, setTemplates] = useState<FacilityTemplate[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const handledDeleteRequestRef = useRef(deleteRequestId);
 
-  useEffect(() => {
-    setTemplates(loadFacilityTemplates(facility.id));
-    handledDeleteRequestRef.current = deleteRequestId;
-    // Chỉ chạy lại khi đổi cơ sở
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fetchTemplates = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await templateApi.getAll({ facilityId: facility.id });
+      if (Array.isArray(res) && res.length > 0) {
+        const mapped: FacilityTemplate[] = res.map((item) => ({
+          id: item.id,
+          facilityId: item.facilityId,
+          name: item.templateName,
+          aspectRatio:
+            item.width && item.height ? `${item.width} x ${item.height}` : "-",
+          createdAt: dayjs(item.createdAt).isValid()
+            ? dayjs(item.createdAt).format("DD/MM/YYYY HH:mm:ss")
+            : item.createdAt,
+          createdBy: item.createdByName || "Quản trị viên",
+        }));
+        setTemplates(mapped);
+        return;
+      }
+
+      // Nếu API trả về rỗng, kiểm tra fallback
+      const fallback = loadFacilityTemplatesFallback(facility.id);
+      setTemplates(fallback);
+    } catch (err) {
+      console.warn("Không thể tải danh sách bản mẫu từ API, sử dụng fallback:", err);
+      setTemplates(loadFacilityTemplatesFallback(facility.id));
+    } finally {
+      setLoading(false);
+    }
   }, [facility.id]);
 
   useEffect(() => {
+    fetchTemplates();
+    handledDeleteRequestRef.current = deleteRequestId;
+  }, [fetchTemplates, deleteRequestId]);
+
+  useEffect(() => {
     const handleTemplatesChanged = () => {
-      setTemplates(loadFacilityTemplates(facility.id));
+      fetchTemplates();
     };
 
     window.addEventListener("mtc-templates-changed", handleTemplatesChanged);
-
     window.addEventListener("focus", handleTemplatesChanged);
 
     return () => {
@@ -96,11 +124,11 @@ function FacilityTemplates({
         "mtc-templates-changed",
         handleTemplatesChanged,
       );
-
       window.removeEventListener("focus", handleTemplatesChanged);
     };
-  }, [facility.id]);
+  }, [fetchTemplates]);
 
+  // Xử lý yêu cầu xóa
   useEffect(() => {
     if (deleteRequestId === handledDeleteRequestRef.current) {
       return;
@@ -109,7 +137,6 @@ function FacilityTemplates({
     handledDeleteRequestRef.current = deleteRequestId;
 
     const selectedIds = new Set(selectedRowKeys);
-
     const idsToDelete = templates
       .filter(
         (template) =>
@@ -118,19 +145,29 @@ function FacilityTemplates({
       .map((template) => template.id);
 
     if (idsToDelete.length > 0) {
-      try {
-        deleteStoredTemplates(facility.id, idsToDelete);
+      (async () => {
+        try {
+          // Gọi API xóa trên backend song song
+          await Promise.allSettled(
+            idsToDelete.map((id) => templateApi.delete(id)),
+          );
 
-        setTemplates(loadFacilityTemplates(facility.id));
+          // Cập nhật local storage nếu có
+          deleteStoredTemplates(facility.id, idsToDelete);
 
-        message.success(`Đã xóa ${idsToDelete.length} bản mẫu thành công`);
-      } catch {
-        message.error("Không thể xóa bản mẫu");
-      }
+          message.success(`Đã xóa ${idsToDelete.length} bản mẫu thành công`);
+          await fetchTemplates();
+        } catch {
+          message.error("Không thể xóa bản mẫu");
+        } finally {
+          onSelectionChange([]);
+          onDeleteComplete?.();
+        }
+      })();
+    } else {
+      onSelectionChange([]);
+      onDeleteComplete?.();
     }
-
-    onSelectionChange([]);
-    onDeleteComplete?.();
   }, [
     deleteRequestId,
     templates,
@@ -138,6 +175,7 @@ function FacilityTemplates({
     facility.id,
     onSelectionChange,
     onDeleteComplete,
+    fetchTemplates,
   ]);
 
   useEffect(() => {
@@ -159,6 +197,7 @@ function FacilityTemplates({
       }
       onDetail={(id) => navigate(`/facilities/${facility.id}/templates/${id}`)}
       pageSize={10}
+      loading={loading}
     />
   );
 }

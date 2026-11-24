@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SquarePen } from "lucide-react";
+import { Check, SquarePen, X } from "lucide-react";
+import { message } from "antd";
 
 import AppSelect from "../../../components/common/AppSelect";
+import AppButton from "../../../components/common/AppButton";
 import type { AppActionPanelItem } from "../../../components/common/AppActionPanel";
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
+import { authApi } from "../../../api/authApi";
+import { systemSettingApi } from "../../../api/systemSettingApi";
 
 import "./PersonalSettings.css";
 
@@ -42,29 +46,119 @@ const newsViewOptions = [
 function PersonalSettings() {
   const { setActions } = useActionPanel();
 
+  const [savedSettings, setSavedSettings] = useState({
+    timezone: "Asia/Ho_Chi_Minh",
+    newsViewMode: "table" as NewsViewMode,
+  });
+
   const [timezone, setTimezone] = useState("Asia/Ho_Chi_Minh");
-
   const [newsViewMode, setNewsViewMode] = useState<NewsViewMode>("table");
-
   const [isEditing, setIsEditing] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  // Nạp cấu hình cá nhân từ Backend
+  useEffect(() => {
+    let isMounted = true;
+    const fetchPersonalSetting = async () => {
+      try {
+        const user = await authApi.getMe().catch(() => null);
+        if (!user?.userId) return;
+
+        const res = await systemSettingApi.getUserPersonalSetting(user.userId);
+        if (isMounted && res) {
+          const loadedTz = res.timezone || "Asia/Ho_Chi_Minh";
+          const loadedMode = (
+            res.broadcastViewMode?.toLowerCase() === "grid" ? "grid" : "table"
+          ) as NewsViewMode;
+
+          setSavedSettings({
+            timezone: loadedTz,
+            newsViewMode: loadedMode,
+          });
+          setTimezone(loadedTz);
+          setNewsViewMode(loadedMode);
+        }
+      } catch (err) {
+        console.warn("Chưa có cấu hình cá nhân trên Backend, sử dụng mặc định:", err);
+      }
+    };
+
+    fetchPersonalSetting();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Bật chế độ chỉnh sửa
   const handleEdit = useCallback(() => {
     setIsEditing(true);
   }, []);
 
+  // Lưu cấu hình cá nhân
+  const handleSave = useCallback(async () => {
+    try {
+      setLoading(true);
+      const user = await authApi.getMe().catch(() => null);
+      if (!user?.userId) {
+        message.warning("Vui lòng đăng nhập để lưu cấu hình cá nhân");
+        return;
+      }
+
+      await systemSettingApi.updateUserPersonalSetting({
+        userId: user.userId,
+        timezone,
+        broadcastViewMode: newsViewMode,
+      });
+
+      setSavedSettings({ timezone, newsViewMode });
+      setIsEditing(false);
+      message.success("Lưu cấu hình cá nhân thành công!");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Lỗi khi lưu cấu hình cá nhân";
+      message.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [timezone, newsViewMode]);
+
+  // Khôi phục dữ liệu đã lưu
+  const handleCancel = useCallback(() => {
+    setTimezone(savedSettings.timezone);
+    setNewsViewMode(savedSettings.newsViewMode);
+    setIsEditing(false);
+    message.info("Đã khôi phục cấu hình cá nhân ban đầu");
+  }, [savedSettings]);
+
   // Danh sách action của trang
-  const actions = useMemo<AppActionPanelItem[]>(
-    () => [
+  const actions = useMemo<AppActionPanelItem[]>(() => {
+    if (isEditing) {
+      return [
+        {
+          key: "save-personal-settings",
+          icon: <Check size={24} color="#52C41A" />,
+          tooltip: "Lưu thay đổi",
+          onClick: handleSave,
+        },
+        {
+          key: "cancel-personal-settings",
+          icon: <X size={24} color="#FF4D4F" />,
+          tooltip: "Hủy",
+          onClick: handleCancel,
+        },
+      ];
+    }
+
+    return [
       {
         key: "edit-personal-settings",
         icon: <SquarePen size={24} />,
         tooltip: "Chỉnh sửa cấu hình cá nhân",
         onClick: handleEdit,
       },
-    ],
-    [handleEdit],
-  );
+    ];
+  }, [isEditing, handleEdit, handleSave, handleCancel]);
 
   // Đăng ký ActionPanel
   useEffect(() => {
@@ -90,7 +184,7 @@ function PersonalSettings() {
           <AppSelect
             width={325}
             value={timezone}
-            disabled={!isEditing}
+            disabled={!isEditing || loading}
             options={timezoneOptions}
             onChange={(value) => setTimezone(value)}
           />
@@ -103,11 +197,35 @@ function PersonalSettings() {
           <AppSelect
             width={325}
             value={newsViewMode}
-            disabled={!isEditing}
+            disabled={!isEditing || loading}
             options={newsViewOptions}
             onChange={(value) => setNewsViewMode(value as NewsViewMode)}
           />
         </div>
+
+        {/* Nút hành động trực quan khi chỉnh sửa */}
+        {isEditing && (
+          <div
+            style={{
+              marginTop: 24,
+              display: "flex",
+              gap: 12,
+              paddingLeft: 173,
+            }}>
+            <AppButton
+              variant="outline"
+              disabled={loading}
+              onClick={handleCancel}>
+              Hủy
+            </AppButton>
+            <AppButton
+              variant="primary"
+              disabled={loading}
+              onClick={handleSave}>
+              {loading ? "Đang lưu..." : "Lưu thay đổi"}
+            </AppButton>
+          </div>
+        )}
       </div>
     </div>
   );

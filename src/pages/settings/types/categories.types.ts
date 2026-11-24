@@ -1,7 +1,8 @@
 export interface Category {
-  id: number;
+  id: string | number;
   code: string;
   name: string;
+  description?: string | null;
 }
 
 export type CategoryFormValues = Omit<Category, "id">;

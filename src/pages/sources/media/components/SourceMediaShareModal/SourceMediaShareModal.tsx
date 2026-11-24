@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Checkbox } from "antd";
 import {
   ChevronDown,
@@ -13,6 +13,7 @@ import {
 
 import AppButton from "../../../../../components/common/AppButton";
 import AppModal from "../../../../../components/common/AppModal";
+import { useFacility } from "../../../../../contexts/FacilityContext";
 import type { SourceMediaItem } from "../../types/sourceMedia.types";
 
 import "./SourceMediaShareModal.css";
@@ -50,18 +51,35 @@ function SourceMediaShareModal({
   onCancel,
   onShare,
 }: SourceMediaShareModalProps) {
-  const [selectedIds, setSelectedIds] = useState<string[]>(["quan-5"]);
+  const { facilities, selectedFacilityId } = useFacility();
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [progress, setProgress] = useState(55);
+
+  const facilityOptions = useMemo<ShareFacilityOption[]>(() => {
+    const list: ShareFacilityOption[] = [];
+    const traverse = (items: typeof facilities) => {
+      for (const item of items) {
+        if (item.id !== selectedFacilityId) {
+          list.push({ id: item.id, name: item.facilityName });
+        }
+        if (item.children && item.children.length > 0) {
+          traverse(item.children);
+        }
+      }
+    };
+    traverse(facilities);
+    return list.length > 0 ? list : SHARE_FACILITY_OPTIONS;
+  }, [facilities, selectedFacilityId]);
 
   useEffect(() => {
     if (media) {
       setSelectedIds(
         media.sharedFacilityIds && media.sharedFacilityIds.length > 0
           ? [...media.sharedFacilityIds]
-          : ["quan-5"],
+          : [],
       );
       setExpanded(true);
       setIsPlaying(false);
@@ -108,7 +126,7 @@ function SourceMediaShareModal({
                     <span className="source-media-share-modal__root-badge">
                       {expanded ? "−" : "+"}
                     </span>
-                    <span>Tp. Hồ Chí Minh</span>
+                    <span>Hệ thống cơ sở</span>
                   </span>
 
                   {expanded ? (
@@ -120,7 +138,7 @@ function SourceMediaShareModal({
 
                 {expanded && (
                   <div className="source-media-share-modal__tree-list">
-                    {SHARE_FACILITY_OPTIONS.map((facility) => {
+                    {facilityOptions.map((facility) => {
                       const checked = selectedIds.includes(facility.id);
                       return (
                         <label

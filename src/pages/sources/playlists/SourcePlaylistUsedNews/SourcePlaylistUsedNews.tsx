@@ -19,8 +19,7 @@ import PlaylistUsedNews from "../../../../components/playlists/PlaylistUsedNews/
 
 import { useActionPanel } from "../../../../contexts/ActionPanelContext";
 import type { AppActionPanelItem } from "../../../../components/common/AppActionPanel";
-
-import { MOCK_PLAYLIST_USED_NEWS } from "../data/sourcePlaylists.mock";
+import { broadcastApi } from "../../../../api/broadcastApi";
 import type { SourceUsedNewsItem } from "../../types/sourceUsedNews.types";
 
 interface SourcePlaylistUsedNewsProps {
@@ -111,12 +110,7 @@ const repeatVariants = {
 function SourcePlaylistUsedNews({ playlistId }: SourcePlaylistUsedNewsProps) {
   const { setActions } = useActionPanel();
 
-  const [news, setNews] = useState<LinkedNews[]>(() =>
-    MOCK_PLAYLIST_USED_NEWS.filter(
-      (item: LinkedNews) => item.playlistId === playlistId,
-    ),
-  );
-
+  const [news, setNews] = useState<LinkedNews[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
 
   const [newsType, setNewsType] = useState("all");
@@ -127,12 +121,49 @@ function SourcePlaylistUsedNews({ playlistId }: SourcePlaylistUsedNewsProps) {
   const [keyword, setKeyword] = useState("");
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
+  const fetchUsedNews = useCallback(async () => {
+    if (!playlistId) return;
+    try {
+      const res = await broadcastApi.getList({ pageIndex: 1, pageSize: 100 });
+      if (res?.items) {
+        const mapped: LinkedNews[] = res.items
+          .filter(
+            (b) =>
+              b.description?.includes(playlistId) ||
+              (b as any).playlistId === playlistId,
+          )
+          .map((b) => ({
+            id: b.id,
+            playlistId,
+            code: b.broadcastCode || b.id.substring(0, 8),
+            title: b.broadcastName,
+            type: b.isPriority ? "urgent" : "normal",
+            approvalStatus:
+              (b.status || "").toLowerCase().includes("duyệt") ||
+              b.status === "Approved"
+                ? "approved"
+                : b.status === "Rejected"
+                  ? "rejected"
+                  : "pending",
+            playStatus: "playing",
+            repeatType: "none",
+            broadcastDate: b.createdAt ? b.createdAt.substring(0, 10) : "-",
+            broadcastTime: "-",
+            facilityName: b.facilityName || "-",
+            createdBy: "Hệ thống",
+          }));
+        setNews(mapped);
+      } else {
+        setNews([]);
+      }
+    } catch (err) {
+      console.warn("Lỗi khi tải bản tin sử dụng playlist:", err);
+      setNews([]);
+    }
+  }, [playlistId]);
+
   useEffect(() => {
-    setNews(
-      MOCK_PLAYLIST_USED_NEWS.filter(
-        (item: LinkedNews) => item.playlistId === playlistId,
-      ),
-    );
+    fetchUsedNews();
     setSelectedRowKeys([]);
     setNewsType("all");
     setApproval("all");
@@ -141,7 +172,7 @@ function SourcePlaylistUsedNews({ playlistId }: SourcePlaylistUsedNewsProps) {
     setDateRange([null, null]);
     setKeyword("");
     setDeleteModalOpen(false);
-  }, [playlistId]);
+  }, [fetchUsedNews]);
 
   const filteredNews = useMemo(() => {
     const search = keyword.trim().toLowerCase();
@@ -210,15 +241,18 @@ function SourcePlaylistUsedNews({ playlistId }: SourcePlaylistUsedNewsProps) {
     setDeleteModalOpen(true);
   }, [selectedRowKeys.length]);
 
-  const handleConfirmDelete = () => {
-    const selectedIds = new Set(selectedRowKeys.map(String));
-
-    setNews((previous) => previous.filter((item) => !selectedIds.has(item.id)));
-
+  const handleConfirmDelete = async () => {
+    const selectedIds = selectedRowKeys.map(String);
+    try {
+      await Promise.all(selectedIds.map((id) => broadcastApi.delete(id)));
+      message.success(`Đã xóa ${selectedIds.length} bản tin thành công`);
+      fetchUsedNews();
+    } catch (err: any) {
+      console.error("Lỗi xóa bản tin:", err);
+      message.error(`Không thể xóa bản tin: ${err?.message || "Lỗi máy chủ"}`);
+    }
     setSelectedRowKeys([]);
     setDeleteModalOpen(false);
-
-    message.success("Đã xóa bản tin được chọn khỏi danh sách hiển thị");
   };
 
   const handleClearSelection = useCallback(() => {

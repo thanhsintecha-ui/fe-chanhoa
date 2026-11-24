@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Key } from "react";
 import type { TableColumnsType } from "antd";
 import dayjs from "dayjs";
@@ -13,14 +13,20 @@ import type { DateRangeValue } from "../../../components/common/AppDateRangePick
 
 import AppSearch from "../../../components/common/AppSearch";
 import AppTable from "../../../components/common/AppTable";
-
-import { broadcastHistoryMock } from "../data/broadcasts.mock";
-
-import type { BroadcastHistoryItem } from "../data/broadcasts.mock";
+import { deviceHistoryApi } from "../../../api/deviceHistoryApi";
 
 import "./BroadcastHistory.css";
 
 dayjs.extend(customParseFormat);
+
+export interface BroadcastHistoryItem {
+  id: string;
+  deviceCode: string;
+  deviceName: string;
+  startTime: string;
+  endTime: string;
+  facility: string;
+}
 
 const columns: TableColumnsType<BroadcastHistoryItem> = [
   {
@@ -57,18 +63,52 @@ const columns: TableColumnsType<BroadcastHistoryItem> = [
 
 function BroadcastHistory() {
   const [dateRange, setDateRange] = useState<DateRangeValue>([null, null]);
-
   const [keyword, setKeyword] = useState("");
-
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
-
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [historyItems, setHistoryItems] = useState<BroadcastHistoryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    setLoading(true);
+    deviceHistoryApi
+      .getPlayHistories()
+      .then((items) => {
+        if (isMounted && Array.isArray(items)) {
+          const mapped: BroadcastHistoryItem[] = items.map((item) => ({
+            id: item.id,
+            deviceCode: item.deviceCode || "-",
+            deviceName: item.deviceName || "-",
+            startTime: item.startedAt
+              ? dayjs(item.startedAt).format("DD/MM/YYYY HH:mm:ss")
+              : "-",
+            endTime: item.endedAt
+              ? dayjs(item.endedAt).format("DD/MM/YYYY HH:mm:ss")
+              : "-",
+            facility: item.broadcastName || "Toàn hệ thống",
+          }));
+          setHistoryItems(mapped);
+        }
+      })
+      .catch((err) => {
+        console.warn("Không thể tải lịch sử phát từ API:", err);
+        if (isMounted) setHistoryItems([]);
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const filteredData = useMemo(() => {
     const searchValue = keyword.trim().toLowerCase();
 
-    return broadcastHistoryMock.filter((item) => {
+    return historyItems.filter((item) => {
       const matchesKeyword =
         !searchValue ||
         item.deviceCode.toLowerCase().includes(searchValue) ||
@@ -78,13 +118,14 @@ function BroadcastHistory() {
       const startDate = dayjs(item.startTime, "DD/MM/YYYY HH:mm:ss", true);
 
       const matchesDate =
-        startDate.isValid() &&
-        (!dateRange[0] || !startDate.isBefore(dateRange[0], "day")) &&
-        (!dateRange[1] || !startDate.isAfter(dateRange[1], "day"));
+        !dateRange[0] ||
+        (startDate.isValid() &&
+          (!dateRange[0] || !startDate.isBefore(dateRange[0], "day")) &&
+          (!dateRange[1] || !startDate.isAfter(dateRange[1], "day")));
 
       return matchesKeyword && matchesDate;
     });
-  }, [keyword, dateRange]);
+  }, [historyItems, keyword, dateRange]);
 
   const handleDateChange = (dates: DateRangeValue) => {
     setDateRange(dates);
@@ -134,6 +175,7 @@ function BroadcastHistory() {
           rowKey="id"
           columns={columns}
           dataSource={filteredData}
+          loading={loading}
           selectable
           rowSelection={{
             selectedRowKeys,

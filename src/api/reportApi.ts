@@ -1,3 +1,5 @@
+import type { Dayjs } from "dayjs";
+import dayjs from "dayjs";
 import { facilityApi } from "./facilityApi";
 import { deviceApi } from "./deviceApi";
 import { broadcastApi } from "./broadcastApi";
@@ -27,29 +29,11 @@ import type {
   SourceCircleStatistic,
 } from "../pages/reports/types/sourceReport.types";
 
-import {
-  facilityReportsMock,
-  facilityProviderStatisticsMock,
-  facilityCircleStatisticsMock,
-} from "../pages/reports/data/reports.mock";
-
-import {
-  broadcastReportsMock,
-  broadcastStatisticsMock,
-  broadcastCircleStatisticsMock,
-} from "../pages/reports/data/broadcastReports";
-
-import {
-  deviceReportsMock,
-  deviceBroadcastStatisticsMock,
-  deviceCircleStatisticsMock,
-} from "../pages/reports/data/deviceReports.mock";
-
-import {
-  sourceReportsMock,
-  sourceBroadcastStatisticsMock,
-  sourceCircleStatisticsMock,
-} from "../pages/reports/data/sourceReports.mock";
+export interface ReportFilterParams {
+  organizationId?: string;
+  date?: Dayjs | null;
+  time?: Dayjs | null;
+}
 
 const CHART_COLORS = [
   { color: "#34CD26", bg: "#E3FFE1" },
@@ -66,15 +50,14 @@ export const reportApi = {
    * Báo cáo cơ sở: danh sách cơ sở, số cấp con, phân bố thiết bị theo nhà cung cấp
    */
   getFacilityReports: async (
-    organizationId?: string,
+    params?: ReportFilterParams,
   ): Promise<{
     items: FacilityReportItem[];
     providerStats: FacilityProviderStatistic[];
     circleStats: FacilityCircleStatistic[];
   }> => {
     try {
-      const orgId =
-        organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
+      const orgId = params?.organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
       const [facilitiesRes, devices] = await Promise.all([
         facilityApi.getByOrganization(orgId),
         deviceApi.getAll({ organizationId: orgId }).catch(() => []),
@@ -83,18 +66,31 @@ export const reportApi = {
       const facilities = facilitiesRes.data || [];
       if (facilities.length === 0) {
         return {
-          items: facilityReportsMock,
-          providerStats: facilityProviderStatisticsMock,
-          circleStats: facilityCircleStatisticsMock,
+          items: [],
+          providerStats: [],
+          circleStats: [],
         };
       }
 
-      // Nhóm cơ sở cấp 1 (hoặc gốc)
+      // Lọc thiết bị theo ngày/giờ nếu có
+      let filteredDevices = devices || [];
+      if (params?.date) {
+        filteredDevices = filteredDevices.filter((d) =>
+          d.createdAt ? dayjs(d.createdAt).isSame(params.date, "day") : true,
+        );
+      }
+      if (params?.time) {
+        filteredDevices = filteredDevices.filter((d) =>
+          d.createdAt ? dayjs(d.createdAt).format("HH") === params.time!.format("HH") : true,
+        );
+      }
+
+      // Lấy danh sách cơ sở cấp 1 hoặc tất cả cơ sở
       const rootFacilities = facilities.filter(
         (f) => !f.parentId || f.parentId === "00000000-0000-0000-0000-000000000000",
       );
       const displayFacilities =
-        rootFacilities.length > 0 ? rootFacilities : facilities.slice(0, 5);
+        rootFacilities.length > 0 ? rootFacilities : facilities;
 
       // Đếm số cấp con của từng cơ sở
       const items: FacilityReportItem[] = displayFacilities.map((f) => {
@@ -106,55 +102,47 @@ export const reportApi = {
         };
       });
 
-      // Thống kê thiết bị theo nhà cung cấp cho từng cơ sở
+      // Thống kê thiết bị theo nhà cung cấp cho từng cơ sở (số liệu thực tế)
       const providerStats: FacilityProviderStatistic[] = displayFacilities.map(
         (f) => {
-          const facDevices = (devices || []).filter(
-            (d) => d.facilityId === f.id,
-          );
+          const facDevices = filteredDevices.filter((d) => d.facilityId === f.id);
 
-          // Phân loại nhà cung cấp
           let viettel = 0;
           let mobifone = 0;
-          let p1 = 0;
-          let p2 = 0;
-          let p3 = 0;
+          let provider1 = 0;
+          let provider2 = 0;
+          let provider3 = 0;
 
           facDevices.forEach((d) => {
             const vName = (d.vendorName || "").toLowerCase();
             if (vName.includes("viettel")) viettel += 1;
             else if (vName.includes("mobifone")) mobifone += 1;
-            else if (vName.includes("1")) p1 += 1;
-            else if (vName.includes("2")) p2 += 1;
-            else p3 += 1;
+            else if (vName.includes("1")) provider1 += 1;
+            else if (vName.includes("2")) provider2 += 1;
+            else provider3 += 1;
           });
 
-          // Nếu chưa có thiết bị thực tế gắn kết, hiển thị số liệu phân bổ mặc định
-          const totalDevs = facDevices.length;
           return {
             facilityName: f.facilityName,
-            provider3: p3 || Math.max(1, Math.round(totalDevs * 0.2)),
-            provider2: p2 || Math.max(1, Math.round(totalDevs * 0.2)),
-            provider1: p1 || Math.max(1, Math.round(totalDevs * 0.15)),
-            viettel: viettel || Math.max(2, Math.round(totalDevs * 0.25)),
-            mobifone: mobifone || Math.max(1, Math.round(totalDevs * 0.2)),
+            provider3,
+            provider2,
+            provider1,
+            viettel,
+            mobifone,
           };
         },
       );
 
-      // Thống kê biểu đồ tròn phân bố cơ sở
+      // Thống kê biểu đồ tròn phân bố thiết bị theo cơ sở
       const circleStats: FacilityCircleStatistic[] = displayFacilities.map(
         (f, idx) => {
           const colorPair = CHART_COLORS[idx % CHART_COLORS.length];
-          const facDevices = (devices || []).filter(
-            (d) => d.facilityId === f.id,
-          );
-          const val = facDevices.length > 0 ? facDevices.length : (idx + 1) * 8;
+          const facDevices = filteredDevices.filter((d) => d.facilityId === f.id);
 
           return {
             id: f.id,
             facilityName: f.facilityName,
-            value: val,
+            value: facDevices.length,
             color: colorPair.color,
             backgroundColor: colorPair.bg,
           };
@@ -167,31 +155,30 @@ export const reportApi = {
         circleStats,
       };
     } catch (err) {
-      console.warn("Lỗi khi tổng hợp báo cáo cơ sở, sử dụng fallback:", err);
+      console.error("Lỗi khi tổng hợp báo cáo cơ sở:", err);
       return {
-        items: facilityReportsMock,
-        providerStats: facilityProviderStatisticsMock,
-        circleStats: facilityCircleStatisticsMock,
+        items: [],
+        providerStats: [],
+        circleStats: [],
       };
     }
   },
 
   /**
-   * Báo cáo bản tin: trạng thái bản tin (đang phát, đã hủy, đã phát xong, chưa đến lịch) theo cơ sở
+   * Báo cáo bản tin: trạng thái bản tin theo cơ sở
    */
   getBroadcastReports: async (
-    organizationId?: string,
+    params?: ReportFilterParams,
   ): Promise<{
     items: BroadcastReportItem[];
     stats: BroadcastStatistic[];
     circleStats: BroadcastCircleStatistic[];
   }> => {
     try {
-      const orgId =
-        organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
+      const orgId = params?.organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
       const [facilitiesRes, broadcastsRes, devices] = await Promise.all([
         facilityApi.getByOrganization(orgId),
-        broadcastApi.getList({ pageIndex: 1, pageSize: 100 }),
+        broadcastApi.getList({ pageIndex: 1, pageSize: 500, organizationId: orgId }).catch(() => ({ items: [] })),
         deviceApi.getAll({ organizationId: orgId }).catch(() => []),
       ]);
 
@@ -200,29 +187,43 @@ export const reportApi = {
 
       if (facilities.length === 0) {
         return {
-          items: broadcastReportsMock,
-          stats: broadcastStatisticsMock,
-          circleStats: broadcastCircleStatisticsMock,
+          items: [],
+          stats: [],
+          circleStats: [],
         };
       }
 
-      const displayFacilities = facilities.slice(0, 6);
+      // Lọc bản tin theo ngày/giờ nếu có
+      let filteredBroadcasts = broadcasts;
+      if (params?.date) {
+        filteredBroadcasts = filteredBroadcasts.filter((b) =>
+          b.createdAt ? dayjs(b.createdAt).isSame(params.date, "day") : false,
+        );
+      }
+      if (params?.time) {
+        filteredBroadcasts = filteredBroadcasts.filter((b) =>
+          b.createdAt ? dayjs(b.createdAt).format("HH") === params.time!.format("HH") : false,
+        );
+      }
+
+      const displayFacilities = facilities;
 
       const items: BroadcastReportItem[] = displayFacilities.map((f) => {
-        const facDevices = (devices || []).filter(
-          (d) => d.facilityId === f.id,
-        );
+        const facDevices = (devices || []).filter((d) => d.facilityId === f.id);
         const count = facDevices.length;
+        const otherDevices = facDevices.filter(
+          (d) => (d.vendorName || "").toLowerCase().includes("khác") || !d.vendorName,
+        );
         return {
           id: f.id,
           facilityName: f.facilityName,
-          deviceCount: count || 12,
-          otherDeviceCount: Math.round((count || 12) * 0.1),
+          deviceCount: count,
+          otherDeviceCount: otherDevices.length,
         };
       });
 
       const stats: BroadcastStatistic[] = displayFacilities.map((f) => {
-        const facBroadcasts = broadcasts.filter((b) => b.facilityId === f.id);
+        const facBroadcasts = filteredBroadcasts.filter((b) => b.facilityId === f.id);
         let playing = 0;
         let cancelled = 0;
         let completed = 0;
@@ -243,23 +244,22 @@ export const reportApi = {
 
         return {
           facilityName: f.facilityName,
-          playing: playing || 7,
-          cancelled: cancelled || 3,
-          completed: completed || 2,
-          unscheduled: unscheduled || 4,
+          playing,
+          cancelled,
+          completed,
+          unscheduled,
         };
       });
 
       const circleStats: BroadcastCircleStatistic[] = displayFacilities.map(
         (f, idx) => {
           const colorPair = CHART_COLORS[idx % CHART_COLORS.length];
-          const facBroadcasts = broadcasts.filter((b) => b.facilityId === f.id);
-          const val = facBroadcasts.length > 0 ? facBroadcasts.length : (idx + 1) * 6;
+          const facBroadcasts = filteredBroadcasts.filter((b) => b.facilityId === f.id);
 
           return {
             id: f.id,
             facilityName: f.facilityName,
-            value: val,
+            value: facBroadcasts.length,
             color: colorPair.color,
             backgroundColor: colorPair.bg,
           };
@@ -272,83 +272,115 @@ export const reportApi = {
         circleStats,
       };
     } catch (err) {
-      console.warn("Lỗi khi tổng hợp báo cáo bản tin, sử dụng fallback:", err);
+      console.error("Lỗi khi tổng hợp báo cáo bản tin:", err);
       return {
-        items: broadcastReportsMock,
-        stats: broadcastStatisticsMock,
-        circleStats: broadcastCircleStatisticsMock,
+        items: [],
+        stats: [],
+        circleStats: [],
       };
     }
   },
 
   /**
-   * Báo cáo thiết bị: số lượng thiết bị và tình trạng phát sóng trên thiết bị
+   * Báo cáo thiết bị: số lượng thiết bị và tình trạng bản tin trên thiết bị theo cơ sở
    */
   getDeviceReports: async (
-    organizationId?: string,
+    params?: ReportFilterParams,
   ): Promise<{
     items: DeviceReportItem[];
     stats: DeviceBroadcastStatistic[];
     circleStats: DeviceCircleStatistic[];
   }> => {
     try {
-      const orgId =
-        organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
-      const [facilitiesRes, devices] = await Promise.all([
+      const orgId = params?.organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
+      const [facilitiesRes, devices, broadcastsRes] = await Promise.all([
         facilityApi.getByOrganization(orgId),
         deviceApi.getAll({ organizationId: orgId }).catch(() => []),
+        broadcastApi.getList({ pageIndex: 1, pageSize: 500, organizationId: orgId }).catch(() => ({ items: [] })),
       ]);
 
       const facilities = facilitiesRes.data || [];
       if (facilities.length === 0) {
         return {
-          items: deviceReportsMock,
-          stats: deviceBroadcastStatisticsMock,
-          circleStats: deviceCircleStatisticsMock,
+          items: [],
+          stats: [],
+          circleStats: [],
         };
       }
 
-      const displayFacilities = facilities.slice(0, 6);
+      let filteredDevices = devices || [];
+      if (params?.date) {
+        filteredDevices = filteredDevices.filter((d) =>
+          d.createdAt ? dayjs(d.createdAt).isSame(params.date, "day") : true,
+        );
+      }
+      if (params?.time) {
+        filteredDevices = filteredDevices.filter((d) =>
+          d.createdAt ? dayjs(d.createdAt).format("HH") === params.time!.format("HH") : true,
+        );
+      }
+
+      let filteredBroadcasts = broadcastsRes.items || [];
+      if (params?.date) {
+        filteredBroadcasts = filteredBroadcasts.filter((b) =>
+          b.createdAt ? dayjs(b.createdAt).isSame(params.date, "day") : false,
+        );
+      }
+      if (params?.time) {
+        filteredBroadcasts = filteredBroadcasts.filter((b) =>
+          b.createdAt ? dayjs(b.createdAt).format("HH") === params.time!.format("HH") : false,
+        );
+      }
+
+      const displayFacilities = facilities;
 
       const items: DeviceReportItem[] = displayFacilities.map((f) => {
-        const facDevices = (devices || []).filter(
-          (d) => d.facilityId === f.id,
-        );
+        const facDevices = filteredDevices.filter((d) => d.facilityId === f.id);
         const count = facDevices.length;
+        const otherDevices = facDevices.filter(
+          (d) => (d.vendorName || "").toLowerCase().includes("khác") || !d.vendorName,
+        );
         return {
           id: f.id,
           facilityName: f.facilityName,
-          deviceCount: count || 14,
-          otherDeviceCount: Math.round((count || 14) * 0.1),
+          deviceCount: count,
+          otherDeviceCount: otherDevices.length,
         };
       });
 
       const stats: DeviceBroadcastStatistic[] = displayFacilities.map((f) => {
-        const facDevices = (devices || []).filter(
-          (d) => d.facilityId === f.id,
-        );
-        const count = facDevices.length || 10;
+        const facBroadcasts = filteredBroadcasts.filter((b) => b.facilityId === f.id);
+        let playing = 0;
+        let cancelled = 0;
+        let completed = 0;
+        let unscheduled = 0;
+
+        facBroadcasts.forEach((b) => {
+          const status = (b.status || "").toLowerCase();
+          if (status.includes("đang phát") || status.includes("playing")) playing += 1;
+          else if (status.includes("hủy") || status.includes("cancelled")) cancelled += 1;
+          else if (status.includes("xong") || status.includes("completed")) completed += 1;
+          else unscheduled += 1;
+        });
+
         return {
           facilityName: f.facilityName,
-          playing: Math.round(count * 0.4) || 6,
-          cancelled: Math.round(count * 0.1) || 2,
-          completed: Math.round(count * 0.2) || 3,
-          unscheduled: Math.round(count * 0.3) || 4,
+          playing,
+          cancelled,
+          completed,
+          unscheduled,
         };
       });
 
       const circleStats: DeviceCircleStatistic[] = displayFacilities.map(
         (f, idx) => {
           const colorPair = CHART_COLORS[idx % CHART_COLORS.length];
-          const facDevices = (devices || []).filter(
-            (d) => d.facilityId === f.id,
-          );
-          const val = facDevices.length > 0 ? facDevices.length : (idx + 1) * 7;
+          const facDevices = filteredDevices.filter((d) => d.facilityId === f.id);
 
           return {
             id: f.id,
             facilityName: f.facilityName,
-            value: val,
+            value: facDevices.length,
             color: colorPair.color,
             backgroundColor: colorPair.bg,
           };
@@ -361,83 +393,111 @@ export const reportApi = {
         circleStats,
       };
     } catch (err) {
-      console.warn("Lỗi khi tổng hợp báo cáo thiết bị, sử dụng fallback:", err);
+      console.error("Lỗi khi tổng hợp báo cáo thiết bị:", err);
       return {
-        items: deviceReportsMock,
-        stats: deviceBroadcastStatisticsMock,
-        circleStats: deviceCircleStatisticsMock,
+        items: [],
+        stats: [],
+        circleStats: [],
       };
     }
   },
 
   /**
-   * Báo cáo nguồn tin: thống kê nguồn tin và trạng thái phát sóng
+   * Báo cáo nguồn tin: thống kê nguồn tin và trạng thái phát sóng theo cơ sở
    */
   getSourceReports: async (
-    organizationId?: string,
+    params?: ReportFilterParams,
   ): Promise<{
     items: SourceReportItem[];
     stats: SourceBroadcastStatistic[];
     circleStats: SourceCircleStatistic[];
   }> => {
     try {
-      const orgId =
-        organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
-      const [facilitiesRes, mediaList] = await Promise.all([
+      const orgId = params?.organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
+      const [facilitiesRes, mediaList, broadcastsRes] = await Promise.all([
         facilityApi.getByOrganization(orgId),
         mediaApi.getAll().catch(() => []),
+        broadcastApi.getList({ pageIndex: 1, pageSize: 500, organizationId: orgId }).catch(() => ({ items: [] })),
       ]);
 
       const facilities = facilitiesRes.data || [];
       if (facilities.length === 0) {
         return {
-          items: sourceReportsMock,
-          stats: sourceBroadcastStatisticsMock,
-          circleStats: sourceCircleStatisticsMock,
+          items: [],
+          stats: [],
+          circleStats: [],
         };
       }
 
-      const displayFacilities = facilities.slice(0, 6);
+      let filteredMedia = mediaList || [];
+      if (params?.date) {
+        filteredMedia = filteredMedia.filter((m) =>
+          m.createdAt ? dayjs(m.createdAt).isSame(params.date, "day") : false,
+        );
+      }
+      if (params?.time) {
+        filteredMedia = filteredMedia.filter((m) =>
+          m.createdAt ? dayjs(m.createdAt).format("HH") === params.time!.format("HH") : false,
+        );
+      }
+
+      let filteredBroadcasts = broadcastsRes.items || [];
+      if (params?.date) {
+        filteredBroadcasts = filteredBroadcasts.filter((b) =>
+          b.createdAt ? dayjs(b.createdAt).isSame(params.date, "day") : false,
+        );
+      }
+      if (params?.time) {
+        filteredBroadcasts = filteredBroadcasts.filter((b) =>
+          b.createdAt ? dayjs(b.createdAt).format("HH") === params.time!.format("HH") : false,
+        );
+      }
+
+      const displayFacilities = facilities;
 
       const items: SourceReportItem[] = displayFacilities.map((f) => {
-        const facMedia = (mediaList || []).filter(
-          (m) => m.facilityId === f.id,
-        );
-        const count = facMedia.length;
+        const facMedia = filteredMedia.filter((m) => m.facilityId === f.id);
         return {
           id: f.id,
           facilityName: f.facilityName,
-          deviceCount: count || 12,
-          otherDeviceCount: Math.round((count || 12) * 0.1),
+          deviceCount: facMedia.length,
+          otherDeviceCount: 0,
         };
       });
 
       const stats: SourceBroadcastStatistic[] = displayFacilities.map((f) => {
-        const facMedia = (mediaList || []).filter(
-          (m) => m.facilityId === f.id,
-        );
-        const total = facMedia.length || 10;
+        const facBroadcasts = filteredBroadcasts.filter((b) => b.facilityId === f.id);
+        let playing = 0;
+        let cancelled = 0;
+        let completed = 0;
+        let unscheduled = 0;
+
+        facBroadcasts.forEach((b) => {
+          const status = (b.status || "").toLowerCase();
+          if (status.includes("đang phát") || status.includes("playing")) playing += 1;
+          else if (status.includes("hủy") || status.includes("cancelled")) cancelled += 1;
+          else if (status.includes("xong") || status.includes("completed")) completed += 1;
+          else unscheduled += 1;
+        });
+
         return {
           facilityName: f.facilityName,
-          playing: Math.round(total * 0.4) || 5,
-          cancelled: Math.round(total * 0.1) || 2,
-          completed: Math.round(total * 0.25) || 3,
-          unscheduled: Math.round(total * 0.25) || 3,
+          playing,
+          cancelled,
+          completed,
+          unscheduled,
         };
       });
 
       const circleStats: SourceCircleStatistic[] = displayFacilities.map(
         (f, idx) => {
           const colorPair = CHART_COLORS[idx % CHART_COLORS.length];
-          const facMedia = (mediaList || []).filter(
-            (m) => m.facilityId === f.id,
-          );
-          const val = facMedia.length > 0 ? facMedia.length : (idx + 1) * 5;
+          const facMedia = filteredMedia.filter((m) => m.facilityId === f.id);
 
           return {
             id: f.id,
             facilityName: f.facilityName,
-            value: val,
+            value: facMedia.length,
             color: colorPair.color,
             backgroundColor: colorPair.bg,
           };
@@ -450,15 +510,14 @@ export const reportApi = {
         circleStats,
       };
     } catch (err) {
-      console.warn("Lỗi khi tổng hợp báo cáo nguồn tin, sử dụng fallback:", err);
+      console.error("Lỗi khi tổng hợp báo cáo nguồn tin:", err);
       return {
-        items: sourceReportsMock,
-        stats: sourceBroadcastStatisticsMock,
-        circleStats: sourceCircleStatisticsMock,
+        items: [],
+        stats: [],
+        circleStats: [],
       };
     }
   },
 };
 
 export default reportApi;
-

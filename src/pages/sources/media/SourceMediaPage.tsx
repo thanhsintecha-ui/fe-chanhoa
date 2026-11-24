@@ -35,8 +35,6 @@ import SourceMediaPlayerModal from "./components/SourceMediaPlayerModal";
 import MediaPreview from "../../../components/media/MediaPreview/MediaPreview";
 import MediaRejectModal from "../../../components/media/MediaRejectModal/MediaRejectModal";
 import SourceMediaShareModal from "./components/SourceMediaShareModal";
-import { DEFAULT_MEDIA_THUMBNAIL } from "./data/sourceMedia.mock";
-import { useSourceMediaStore } from "./data/sourceMedia.store";
 import { mapMediaApiItemToSourceMediaItem } from "./utils/mediaMapper";
 import type {
   SourceMediaItem,
@@ -57,16 +55,6 @@ const APPROVAL_STATUS_OPTIONS = [
   { label: "Đang xử lý", value: "processing" },
   { label: "Từ chối duyệt", value: "rejected" },
 ];
-const SHARE_FACILITY_NAME_MAP: Record<string, string> = {
-  "quan-1": "Quận 1",
-  "quan-2": "Quận 2",
-  "quan-3": "Quận 3",
-  "quan-4": "Quận 4",
-  "quan-5": "Quận 5",
-  "quan-6": "Quận 6",
-  "tan-binh": "Quận Tân Bình",
-  "binh-thanh": "Quận Bình Thạnh",
-};
 function inferMediaType(values: MediaFormValues): SourceMediaType {
   if (values.file) {
     if (values.file.type.startsWith("audio/")) return "audio";
@@ -102,14 +90,6 @@ function SourceMediaPage() {
   );
   const [apiCategories, setApiCategories] = useState<string[]>([]);
 
-  const {
-    mediaItems: storeMediaItems,
-    addMediaItems,
-    updateMediaItem,
-    deleteMediaByIds,
-    updateApproval,
-  } = useSourceMediaStore();
-
   const fetchMedia = useCallback(async () => {
     setLoading(true);
     try {
@@ -135,32 +115,34 @@ function SourceMediaPage() {
 
       if (
         mediaListRes.status === "fulfilled" &&
-        Array.isArray(mediaListRes.value) &&
-        mediaListRes.value.length > 0
+        Array.isArray(mediaListRes.value)
       ) {
         const mapped = mediaListRes.value.map((item) =>
           mapMediaApiItemToSourceMediaItem(item, catMap),
         );
         setApiMediaItems(mapped);
       } else {
-        // Backend chưa có media -> fallback store mẫu
-        setApiMediaItems(null);
+        if (mediaListRes.status === "rejected") {
+          console.error("Lỗi khi tải danh sách Media từ API:", mediaListRes.reason);
+          messageApi.error("Không thể kết nối danh sách Media từ Backend");
+        }
+        setApiMediaItems([]);
       }
     } catch (err) {
       console.warn("Lỗi khi tải danh sách Media từ API:", err);
-      setApiMediaItems(null);
+      setApiMediaItems([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [messageApi]);
 
   useEffect(() => {
     fetchMedia();
   }, [fetchMedia]);
 
   const mediaItems = useMemo(
-    () => (apiMediaItems !== null ? apiMediaItems : storeMediaItems),
-    [apiMediaItems, storeMediaItems],
+    () => apiMediaItems ?? [],
+    [apiMediaItems],
   );
 
   const [category, setCategory] = useState("all");
@@ -365,10 +347,7 @@ const handleDownloadMedia = (media: SourceMediaItem) => {
 };
   const handleCreateMediaSubmit = async (values: MediaFormValues) => {
     const type = inferMediaType(values);
-    const sizeMB = values.file
-      ? Math.max(1, Math.round(values.file.size / (1024 * 1024)))
-      : 165;
-      const req: CreateMediaRequest = {
+    const req: CreateMediaRequest = {
         mediaName: values.title,
         fileType:
           values.fileType ||
@@ -388,163 +367,142 @@ const handleDownloadMedia = (media: SourceMediaItem) => {
       };
 
     try {
-        await mediaApi.create(req);
-        messageApi.success(`Đã thêm file media "${values.title}" thành công`);
-        fetchMedia();
-      } catch(err) {
-        console.warn("Lỗi API create media, lưu vào local store:", err);
-        const newItem: SourceMediaItem = {
-          id: `source-media-${Date.now()}`,
-          title: values.title,
-          fileName: values.file?.name ?? values.title,
-          category: values.category,
-          type,
-          contentType: values.contentType,
-          status: "pending",
-          duration: type === "image" ? "00:00:15" : "00:01:30",
-          sizeMB,
-          detailSizeLabel: `${sizeMB}MB`,
-          thumbnail:
-            values.file && values.file.type.startsWith("image/")
-              ? URL.createObjectURL(values.file)
-              : DEFAULT_MEDIA_THUMBNAIL,
-          attachmentOrLink:
-            values.file?.name ?? values.contentValue ?? "Snail.com/tintuc/ttbs.mp4",
-          sourceUrl: values.contentValue ?? undefined,
-          approvedBy: "Tòng Sỹ Nguyên",
-          createdBy: "Tuyết Nguyễn",
-          createdAt: new Date().toISOString(),
-          sharedArea: "Thủ Đức",
-          resolutions: [
-            { label: "4K", state: "processing" },
-            { label: "2K", state: "disabled" },
-            { label: "FHD", state: "ready-blue" },
-            { label: "HD", state: "ready-green" },
-          ],
-        };
-        addMediaItems([newItem]);
-        messageApi.success(`Đã thêm file media "${values.title}" thành công`);
-      }
+      await mediaApi.create(req);
+      messageApi.success(`Đã thêm file media "${values.title}" thành công`);
+      fetchMedia();
+      setCreateModalOpen(false);
+      setCurrentPage(1);
+    } catch (err: any) {
+      console.error("Lỗi API create media:", err);
+      messageApi.error(
+        `Không thể thêm media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`,
+      );
+    }
+  };
 
-    setCreateModalOpen(false);
-    setCurrentPage(1);
-    };
-      const handleEditMediaSubmit = async (values: MediaFormValues) => {
-        if (!editingMedia) return;
-        try {
-          await mediaApi.update(editingMedia.id, {
-            mediaName: values.title,
-            fileType:
-              editingMedia.type === "video"
-                ? "Video"
-                : editingMedia.type === "audio"
-                  ? "Audio"
-                  : "Image",
-            sourceType: 0,
-            facilityId: selectedFacilityId || "00000000-0000-0000-0000-000000000000",
-            sourceUrl: values.contentValue ?? null,
-            url: null,
-            categoryId: null,
-          });
-          messageApi.success(`Đã cập nhật file media "${values.title}" thành công`);
-          fetchMedia();
-        } catch (err) {
-          console.warn("Lỗi API update media, cập nhật local store:", err);
-          updateMediaItem(editingMedia.id, {
-            title: values.title,
-            category: values.category,
-            ...(values.file
-              ? {
-                fileName: values.file.name,
-                attachmentOrLink: values.file.name,
-                sourceUrl: undefined,
-              }
-              : {}),
-          });
-          messageApi.success(`Đã cập nhật file media "${values.title}" thành công`);
-        }
-        setEditingMedia(null);
-      };
-      const handleShareMediaSubmit = (
-        media: SourceMediaItem,
-        facilityIds: string[],
-      ) => {
-        const names = facilityIds
-          .map((id) => SHARE_FACILITY_NAME_MAP[id] ?? id)
-          .join(", ");
-        updateMediaItem(media.id, {
-          sharedFacilityIds: facilityIds,
-          sharedArea: names || media.sharedArea,
-        });
-        setSharingMedia(null);
-        messageApi.success(
-          `Đã chia sẻ "${media.title}" đến ${facilityIds.length} cơ sở thành công`,
-        );
-      };
-      const handleConfirmDelete = () => {
-        if (deleteTargetIds.length === 0) return;
-        const count = deleteTargetIds.length;
-        deleteMediaByIds(deleteTargetIds);
-        setSelectedIds((prev) =>
-          prev.filter((id) => !deleteTargetIds.includes(id)),
-        );
-        if (previewMediaId && deleteTargetIds.includes(previewMediaId)) {
-          setPreviewMediaId(null);
-        }
-        setDeleteTargetIds([]);
-        messageApi.success(`Đã xóa ${count} nguồn media thành công`);
-      };
-        const handleConfirmApprove = async () => {
-          if (approvalTargetIds.length === 0) {
-            setApproveModalOpen(false);
-            return;
-          }
-          try {
-            await Promise.all(approvalTargetIds.map((id) => mediaApi.approve(id)));
-            messageApi.success(
-              `Đã phê duyệt ${approvalTargetIds.length} media file thành công`,
-            );
-            fetchMedia();
-          } catch (err) {
-            console.warn("Lỗi API approve, cập nhật local store:", err);
-            updateApproval(approvalTargetIds, "approved");
-            messageApi.success(
-              `Đã phê duyệt ${approvalTargetIds.length} media file thành công`,
-            );
-          }
-          setSelectedIds((prev) =>
-            prev.filter((id) => !approvalTargetIds.includes(id)),
-          );
-          setApprovalTargetIds([]);
-          setApproveModalOpen(false);
-        };
-          const handleConfirmReject = async (reason: string) => {
-            if (rejectionTargetIds.length === 0) {
-              setRejectModalOpen(false);
-              return;
-            }
-            try {
-              await Promise.all(
-                rejectionTargetIds.map((id) =>
-                  mediaApi.reject(id, { rejectionReason: reason }),
-                ),
-              );
-              messageApi.success(
-                `Đã từ chối duyệt ${rejectionTargetIds.length} media file`,
-              );
-              fetchMedia();
-            } catch (err) {
-              console.warn("Lỗi API reject, cập nhật local store:", err);
-              updateApproval(rejectionTargetIds, "rejected", reason);
-              messageApi.success(
-                `Đã từ chối duyệt ${rejectionTargetIds.length} media file`,
-              );
-            }
-            setSelectedIds((prev) =>
-              prev.filter((id) => !rejectionTargetIds.includes(id)),
-            );
-            setRejectionTargetIds([]);
-            setRejectModalOpen(false);
+  const handleEditMediaSubmit = async (values: MediaFormValues) => {
+    if (!editingMedia) return;
+    try {
+      await mediaApi.update(editingMedia.id, {
+        mediaName: values.title,
+        fileType:
+          editingMedia.type === "video"
+            ? "Video"
+            : editingMedia.type === "audio"
+              ? "Audio"
+              : "Image",
+        sourceType: 0,
+        facilityId: selectedFacilityId || "00000000-0000-0000-0000-000000000000",
+        sourceUrl: values.contentValue ?? null,
+        url: null,
+        categoryId: null,
+      });
+      messageApi.success(`Đã cập nhật file media "${values.title}" thành công`);
+      fetchMedia();
+      setEditingMedia(null);
+    } catch (err: any) {
+      console.error("Lỗi API update media:", err);
+      messageApi.error(
+        `Không thể cập nhật media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`,
+      );
+    }
+  };
+
+  const handleShareMediaSubmit = async (
+    media: SourceMediaItem,
+    facilityIds: string[],
+  ) => {
+    try {
+      await mediaApi.share(media.id, facilityIds);
+      messageApi.success(
+        `Đã chia sẻ "${media.title}" đến ${facilityIds.length} cơ sở thành công`,
+      );
+      fetchMedia();
+    } catch (err: any) {
+      console.error("Lỗi API chia sẻ media:", err);
+      messageApi.error(
+        `Không thể chia sẻ media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`,
+      );
+    }
+    setSharingMedia(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (deleteTargetIds.length === 0) return;
+    const count = deleteTargetIds.length;
+    try {
+      await Promise.all(deleteTargetIds.map((id) => mediaApi.delete(id)));
+      messageApi.success(
+        count === 1
+          ? "Đã xóa file media thành công"
+          : `Đã xóa ${count} file media thành công`,
+      );
+      fetchMedia();
+      setSelectedIds((prev) =>
+        prev.filter((id) => !deleteTargetIds.includes(id)),
+      );
+      if (previewMediaId && deleteTargetIds.includes(previewMediaId)) {
+        setPreviewMediaId(null);
+      }
+    } catch (err: any) {
+      console.error("Lỗi API xóa media:", err);
+      messageApi.error(
+        `Không thể xóa file media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`,
+      );
+    }
+    setDeleteTargetIds([]);
+  };
+
+  const handleConfirmApprove = async () => {
+    if (approvalTargetIds.length === 0) {
+      setApproveModalOpen(false);
+      return;
+    }
+    try {
+      await Promise.all(approvalTargetIds.map((id) => mediaApi.approve(id)));
+      messageApi.success(
+        `Đã phê duyệt ${approvalTargetIds.length} media file thành công`,
+      );
+      fetchMedia();
+      setSelectedIds((prev) =>
+        prev.filter((id) => !approvalTargetIds.includes(id)),
+      );
+    } catch (err: any) {
+      console.error("Lỗi API approve:", err);
+      messageApi.error(
+        `Không thể phê duyệt media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`,
+      );
+    }
+    setApprovalTargetIds([]);
+    setApproveModalOpen(false);
+  };
+
+  const handleConfirmReject = async (reason: string) => {
+    if (rejectionTargetIds.length === 0) {
+      setRejectModalOpen(false);
+      return;
+    }
+    try {
+      await Promise.all(
+        rejectionTargetIds.map((id) =>
+          mediaApi.reject(id, { rejectionReason: reason }),
+        ),
+      );
+      messageApi.success(
+        `Đã từ chối duyệt ${rejectionTargetIds.length} media file thành công`,
+      );
+      fetchMedia();
+      setSelectedIds((prev) =>
+        prev.filter((id) => !rejectionTargetIds.includes(id)),
+      );
+    } catch (err: any) {
+      console.error("Lỗi API reject:", err);
+      messageApi.error(
+        `Không thể từ chối media: ${err?.response?.data?.message || err?.message || "Lỗi máy chủ"}`,
+      );
+    }
+    setRejectionTargetIds([]);
+    setRejectModalOpen(false);
           };
           const handleApproveSingle = (media: SourceMediaItem) => {
             if (media.status !== "pending") return;

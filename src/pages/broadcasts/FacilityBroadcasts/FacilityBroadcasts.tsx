@@ -42,7 +42,6 @@ import {
   approvalLabels,
   broadcastLabels,
   repeatLabels,
-  broadcastsMock,
 } from "../data/broadcasts.mock";
 
 import type {
@@ -177,20 +176,19 @@ function FacilityBroadcasts({
         });
       }
 
-      if (res && Array.isArray(res.items) && res.items.length > 0) {
+      if (res && Array.isArray(res.items)) {
         const mappedItems = res.items.map(mapDtoToBroadcastItem);
         setBroadcasts(mappedItems);
         setTotalItems(res.totalCount);
       } else {
-        // Fallback hiển thị bản tin mẫu khi backend chưa có dữ liệu để xem trước giao diện
-        setBroadcasts(broadcastsMock);
-        setTotalItems(broadcastsMock.length);
+        setBroadcasts([]);
+        setTotalItems(0);
       }
     } catch (error) {
       console.error("Lỗi khi tải danh sách bản tin từ API:", error);
-      // Fallback hiển thị bản tin mẫu khi API chưa phát / lỗi mạng
-      setBroadcasts(broadcastsMock);
-      setTotalItems(broadcastsMock.length);
+      message.error("Không thể kết nối danh sách bản tin từ Backend");
+      setBroadcasts([]);
+      setTotalItems(0);
     } finally {
       setLoading(false);
     }
@@ -276,38 +274,35 @@ function FacilityBroadcasts({
 
     try {
       if (confirmAction === "delete") {
-        for (const id of actionIds) {
-          try {
-            await broadcastApi.delete(id, selectedFacilityId || undefined);
-          } catch {
-            // bỏ qua lỗi nếu là mock id
-          }
-        }
-        setBroadcasts((prev) =>
-          prev.filter((item) => !actionIds.includes(item.id)),
+        await Promise.all(
+          actionIds.map((id) =>
+            broadcastApi.delete(id, selectedFacilityId || undefined),
+          ),
         );
-        message.success("Xóa bản tin thành công");
+        message.success(
+          actionIds.length === 1
+            ? "Xóa bản tin thành công"
+            : `Đã xóa ${actionIds.length} bản tin thành công`,
+        );
       }
 
       if (confirmAction === "approve") {
-        for (const id of actionIds) {
-          try {
-            await broadcastApi.approve(id, { overwrite: false });
-          } catch {
-            // bỏ qua lỗi nếu là mock id
-          }
-        }
-        setBroadcasts((prev) =>
-          prev.map((item) =>
-            actionIds.includes(item.id)
-              ? { ...item, approvalStatus: "approved" }
-              : item,
+        await Promise.all(
+          actionIds.map((id) =>
+            broadcastApi.approve(id, { overwrite: false }),
           ),
         );
-        message.success("Duyệt bản tin thành công");
+        message.success(
+          actionIds.length === 1
+            ? "Duyệt bản tin thành công"
+            : `Đã duyệt ${actionIds.length} bản tin thành công`,
+        );
       }
     } catch (err: any) {
-      message.error(err.message || "Thao tác thất bại");
+      console.error("Thao tác bản tin thất bại:", err);
+      message.error(
+        err?.response?.data?.message || err?.message || "Thao tác thất bại",
+      );
     } finally {
       setSelectedRowKeys([]);
       setCurrentPage(1);
@@ -322,28 +317,26 @@ function FacilityBroadcasts({
 
     setRejectLoading(true);
     try {
-      for (const id of actionIds) {
-        try {
-          await broadcastApi.reject(id, { rejectionReason: reason });
-        } catch {
-          // bỏ qua lỗi nếu là mock id
-        }
-      }
-      setBroadcasts((prev) =>
-        prev.map((item) =>
-          actionIds.includes(item.id)
-            ? { ...item, approvalStatus: "rejected" }
-            : item,
+      await Promise.all(
+        actionIds.map((id) =>
+          broadcastApi.reject(id, { rejectionReason: reason }),
         ),
       );
-      message.success("Từ chối duyệt bản tin thành công");
+      message.success(
+        actionIds.length === 1
+          ? "Từ chối duyệt bản tin thành công"
+          : `Đã từ chối duyệt ${actionIds.length} bản tin thành công`,
+      );
       setSelectedRowKeys([]);
       setCurrentPage(1);
       setActionIds([]);
       setRejectOpen(false);
       fetchBroadcasts();
     } catch (err: any) {
-      message.error(err.message || "Từ chối duyệt thất bại");
+      console.error("Từ chối duyệt bản tin thất bại:", err);
+      message.error(
+        err?.response?.data?.message || err?.message || "Từ chối duyệt thất bại",
+      );
     } finally {
       setRejectLoading(false);
     }

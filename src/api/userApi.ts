@@ -113,4 +113,16 @@ export const userApi = {
       throw new Error(response.data.message || "Không thể xóa tài khoản");
     }
   },
+  updateStatus: async (id: string, isActive: boolean): Promise<void> => {
+    const response = await axiosInstance.patch<ApiResponse<unknown>>(
+      `/Users/${id}/status`,
+      { isActive },
+    );
+
+    if (response.data?.success === false) {
+      throw new Error(
+        response.data.message || "Không thể cập nhật trạng thái tài khoản",
+      );
+    }
+  },
 };

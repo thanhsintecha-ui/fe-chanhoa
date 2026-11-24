@@ -20,7 +20,6 @@ import {
   approvalLabels,
   broadcastLabels,
   repeatLabels,
-  broadcastsMock,
 } from "../data/broadcasts.mock";
 
 import type {
@@ -98,18 +97,14 @@ function BroadcastDetailPage() {
           if (detail) {
             setBroadcast(mapDetailDtoToBroadcastItem(detail));
           } else {
-            const fallbackItem =
-              broadcastsMock.find((b) => b.id === id) || broadcastsMock[0];
-            setBroadcast(fallbackItem);
+            setBroadcast(undefined);
           }
         }
       })
       .catch((err) => {
         console.error("Lỗi khi tải chi tiết bản tin từ API:", err);
         if (isMounted) {
-          const fallbackItem =
-            broadcastsMock.find((b) => b.id === id) || broadcastsMock[0];
-          setBroadcast(fallbackItem);
+          setBroadcast(undefined);
         }
       })
       .finally(() => {

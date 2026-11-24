@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Dayjs } from "dayjs";
 
@@ -32,6 +32,10 @@ import type {
   FacilityProviderStatistic,
   FacilityCircleStatistic,
 } from "../../types/report.types";
+
+import ReportDetailModal from "../ReportDetailModal/ReportDetailModal";
+import { exportToCsv } from "../../../../utils/exportCsv";
+import { ROUTES } from "../../../../constants/route.constants";
 
 import "./FacilityReport.css";
 
@@ -76,9 +80,13 @@ function FacilityReport() {
   const [loading, setLoading] = useState<boolean>(true);
 
   // Bộ lọc ngày, giờ và từ khóa
-  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(dayjs());
-  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(dayjs());
+  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(null);
+  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(null);
   const [keyword, setKeyword] = useState("");
+
+  // Modal chi tiết
+  const [detailItem, setDetailItem] = useState<FacilityReportItem | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   // Nạp dữ liệu báo cáo từ API
   useEffect(() => {
@@ -86,9 +94,11 @@ function FacilityReport() {
     const fetchReportData = async () => {
       try {
         setLoading(true);
-        const data = await reportApi.getFacilityReports(
-          selectedFacility?.organizationId || undefined,
-        );
+        const data = await reportApi.getFacilityReports({
+          organizationId: selectedFacility?.organizationId || undefined,
+          date: selectedDate,
+          time: selectedTime,
+        });
 
         if (isMounted) {
           setReports(data.items);
@@ -109,25 +119,7 @@ function FacilityReport() {
     return () => {
       isMounted = false;
     };
-  }, [selectedFacility?.organizationId]);
-
-  // Đăng ký nút xuất báo cáo với MainLayout
-  useEffect(() => {
-    setActions([
-      {
-        key: "export",
-        icon: <FileInput size={24} color="#F26D21" />,
-        tooltip: "Xuất báo cáo",
-        onClick: () => {
-          message.info("Chức năng xuất báo cáo sẽ được tích hợp sau.");
-        },
-      },
-    ]);
-
-    return () => {
-      setActions([]);
-    };
-  }, [setActions]);
+  }, [selectedFacility?.organizationId, selectedDate, selectedTime]);
 
   // Lọc danh sách cơ sở theo từ khóa
   const filteredReports = useMemo(() => {
@@ -191,10 +183,74 @@ function FacilityReport() {
     [filteredCircleStatistics],
   );
 
+  // Xử lý xuất báo cáo CSV
+  const handleExport = useCallback(() => {
+    if (filteredReports.length === 0) {
+      message.warning("Không có dữ liệu cơ sở để xuất báo cáo");
+      return;
+    }
+
+    const headers = [
+      "STT",
+      "Mã cơ sở",
+      "Tên cơ sở",
+      "Tổng số cấp con",
+      "Viettel",
+      "MobiFone",
+      "Nhà cung cấp 1",
+      "Nhà cung cấp 2",
+      "Nhà cung cấp 3",
+    ];
+
+    const rows = filteredReports.map((item, index) => {
+      const pStat = providerStats.find(
+        (p) => p.facilityName === item.facilityName,
+      );
+      return [
+        index + 1,
+        item.id,
+        item.facilityName,
+        item.totalChildren,
+        pStat?.viettel ?? 0,
+        pStat?.mobifone ?? 0,
+        pStat?.provider1 ?? 0,
+        pStat?.provider2 ?? 0,
+        pStat?.provider3 ?? 0,
+      ];
+    });
+
+    const filename = `Bao_cao_co_so_${dayjs().format("YYYYMMDD_HHmmss")}.csv`;
+    exportToCsv(filename, headers, rows);
+    message.success("Xuất báo cáo cơ sở thành công!");
+  }, [filteredReports, providerStats]);
+
+  // Đăng ký nút xuất báo cáo với MainLayout
+  useEffect(() => {
+    setActions([
+      {
+        key: "export",
+        icon: <FileInput size={24} color="#F26D21" />,
+        tooltip: "Xuất báo cáo",
+        onClick: handleExport,
+      },
+    ]);
+
+    return () => {
+      setActions([]);
+    };
+  }, [setActions, handleExport]);
+
   // Xử lý xem chi tiết
   const handleViewDetail = (record: FacilityReportItem) => {
-    message.info(`Xem chi tiết cơ sở: ${record.facilityName}`);
+    setDetailItem(record);
+    setIsDetailOpen(true);
   };
+
+  // Chi tiết cơ sở được chọn
+  const selectedProviderStat = useMemo(() => {
+    if (!detailItem) return null;
+    return providerStats.find((p) => p.facilityName === detailItem.facilityName);
+  }, [detailItem, providerStats]);
 
   // Cấu hình bảng báo cáo cơ sở
   const columns: ColumnsType<FacilityReportItem> = [
@@ -274,7 +330,7 @@ function FacilityReport() {
 
             <AppSearch
               width="100%"
-              placeholder="Say something"
+              placeholder="Tìm kiếm cơ sở"
               value={keyword}
               onChange={setKeyword}
             />
@@ -304,6 +360,42 @@ function FacilityReport() {
           />
         </div>
       </div>
+
+      {/* Modal xem chi tiết */}
+      {detailItem && (
+        <ReportDetailModal
+          visible={isDetailOpen}
+          onClose={() => setIsDetailOpen(false)}
+          title="Chi tiết Báo cáo Cơ sở"
+          facilityName={detailItem.facilityName}
+          details={[
+            { label: "Mã cơ sở", value: detailItem.id },
+            { label: "Tổng số cấp con", value: detailItem.totalChildren },
+            {
+              label: "Thiết bị Viettel",
+              value: selectedProviderStat?.viettel ?? 0,
+            },
+            {
+              label: "Thiết bị MobiFone",
+              value: selectedProviderStat?.mobifone ?? 0,
+            },
+            {
+              label: "Nhà cung cấp 1",
+              value: selectedProviderStat?.provider1 ?? 0,
+            },
+            {
+              label: "Nhà cung cấp 2",
+              value: selectedProviderStat?.provider2 ?? 0,
+            },
+            {
+              label: "Nhà cung cấp 3",
+              value: selectedProviderStat?.provider3 ?? 0,
+            },
+          ]}
+          targetRoute={ROUTES.FACILITIES}
+          targetRouteLabel="Đến Quản lý cơ sở"
+        />
+      )}
     </div>
   );
 }

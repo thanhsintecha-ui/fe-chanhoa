@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 
 import { facilityApi } from "../api/facilityApi";
+import { authApi } from "../api/authApi";
 
 import type { Facility as ApiFacility } from "../types/facility.types";
 import type { Facility } from "../pages/facilities/types/facility.types";
@@ -86,13 +87,27 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Tải lại danh sách cơ sở từ Back-end.
+  // Tải lại danh sách cơ sở từ Back-end theo tài khoản đăng nhập
   const refreshFacilities = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const response = await facilityApi.getByOrganization(ORGANIZATION_ID);
+      // Lấy organizationId từ thông tin tài khoản đăng nhập
+      let orgId = ORGANIZATION_ID;
+      try {
+        const currentUser = await authApi.getMe();
+        if (currentUser?.organizationId) {
+          orgId = currentUser.organizationId;
+        }
+      } catch (authErr) {
+        console.warn(
+          "Chưa lấy được thông tin tài khoản, sử dụng tổ chức mặc định:",
+          authErr,
+        );
+      }
+
+      const response = await facilityApi.getByOrganization(orgId);
 
       if (!response.success) {
         throw new Error(response.message || "Không thể tải danh sách cơ sở");

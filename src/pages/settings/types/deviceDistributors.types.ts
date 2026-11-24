@@ -1,5 +1,5 @@
 export interface DeviceDistributor {
-  id: number;
+  id: string | number;
   code: string;
   name: string;
   description: string;

@@ -1122,11 +1122,7 @@ export const CreateBroadcast: React.FC = () => {
         ],
       };
 
-      try {
-        await broadcastApi.create(payload);
-      } catch (apiErr: any) {
-        console.warn("API create broadcast override warning:", apiErr);
-      }
+      await broadcastApi.create(payload);
 
       message.success(
         `Đã ghi đè ${conflictIds.length} bản tin và tạo lịch phát thành công!`

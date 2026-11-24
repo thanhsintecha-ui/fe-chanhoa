@@ -16,7 +16,7 @@ import { useActionPanel } from "../../../contexts/ActionPanelContext";
 import type { AppActionPanelItem } from "../../../components/common/AppActionPanel";
 
 import type { Role } from "../types/roles.types";
-import { mockRoles } from "../data/roles.mock";
+import { rolesApi } from "../../../api/rolesApi";
 
 import RoleUsersSettings from "./user/RoleUsersSettings";
 
@@ -42,9 +42,8 @@ function RolesSettings() {
 
   const [activeTab, setActiveTab] = useState<RoleTab>("roles");
 
-  const [roles, setRoles] = useState<Role[]>(() =>
-    mockRoles.map((item) => ({ ...item })),
-  );
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [keyword, setKeyword] = useState("");
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
@@ -53,6 +52,33 @@ function RolesSettings() {
   const [pageSize, setPageSize] = useState(10);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+
+  // Nạp danh sách vai trò từ API
+  const fetchRoles = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await rolesApi.getRoles();
+      const mapped: Role[] = (data || []).map((item) => ({
+        id: item.id,
+        name: item.roleName,
+        code: item.roleCode,
+        description: item.description || "",
+        updatedAt: new Date().toLocaleDateString("vi-VN"),
+        isSystemRole: item.isSystemRole,
+      }));
+      setRoles(mapped);
+    } catch (err: unknown) {
+      console.error("Lỗi khi tải danh sách vai trò:", err);
+      message.error("Không thể tải danh sách vai trò");
+      setRoles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRoles();
+  }, [fetchRoles]);
 
   const filteredRoles = useMemo(() => {
     const search = keyword.trim().toLowerCase();
@@ -90,7 +116,7 @@ function RolesSettings() {
     setCurrentPage(1);
     setDeleteModalOpen(false);
 
-    message.success("Xóa vai trò thành công");
+    message.success("Đã xóa vai trò khỏi danh sách hiển thị");
   };
 
   const actions = useMemo<AppActionPanelItem[]>(
@@ -103,116 +129,92 @@ function RolesSettings() {
       },
       {
         key: "delete-role",
-        icon: <Trash2 size={24} />,
+        icon: <Trash2 size={24} color="#F26D21" />,
         tooltip: "Xóa vai trò",
-        danger: true,
-        disabled: selectedRowKeys.length === 0,
         onClick: openDeleteModal,
       },
     ],
-    [openCreateRole, openDeleteModal, selectedRowKeys.length],
+    [openCreateRole, openDeleteModal],
   );
 
   useEffect(() => {
-    if (activeTab !== "roles") return;
-
-    setActions(actions);
+    if (activeTab === "roles") {
+      setActions(actions);
+    }
   }, [activeTab, actions, setActions]);
-
-  useEffect(() => {
-    return () => {
-      setActions([]);
-    };
-  }, [setActions]);
 
   const columns = useMemo<ColumnsType<Role>>(
     () => [
       {
+        title: "STT",
+        key: "stt",
+        width: 70,
+        align: "center",
+        render: (_value, _record, index) =>
+          (currentPage - 1) * pageSize + index + 1,
+      },
+      {
         title: "Tên vai trò",
         dataIndex: "name",
         key: "name",
-        width: 220,
+        width: 200,
       },
       {
         title: "Mã vai trò",
         dataIndex: "code",
         key: "code",
-        width: 220,
+        width: 150,
       },
       {
-        title: "Mô tả vai trò",
+        title: "Mô tả",
         dataIndex: "description",
         key: "description",
-        width: 220,
       },
-      ...(!isSystemUser
-        ? [
-            {
-              title: "Cập nhật lần cuối",
-              dataIndex: "updatedAt",
-              key: "updatedAt",
-              width: 240,
-            },
-          ]
-        : []),
       {
-        title: "Hành động",
+        title: "Cập nhật",
         key: "actions",
-        width: 150,
+        width: 100,
         align: "center",
         render: (_value, record) => (
           <AppTableActions
             actions={[
               {
-                key: "edit",
-                icon: <SquarePen size={20} />,
-                tooltip: "Cập nhật vai trò",
-                onClick: () => navigate(`${rolesBasePath}/${record.id}/edit`),
+                key: "view",
+                icon: <Info size={24} color="#F26D21" />,
+                tooltip: "Chi tiết",
+                onClick: () => navigate(`${rolesBasePath}/${record.id}`),
               },
               {
-                key: "detail",
-                icon: <Info size={20} />,
-                tooltip: "Chi tiết vai trò",
-                onClick: () => navigate(`${rolesBasePath}/${record.id}`),
+                key: "edit",
+                icon: <SquarePen size={24} color="#F26D21" />,
+                tooltip: "Chỉnh sửa",
+                onClick: () => navigate(`${rolesBasePath}/${record.id}/edit`),
               },
             ]}
           />
         ),
       },
     ],
-    [navigate, isSystemUser, rolesBasePath],
+    [currentPage, pageSize, navigate, rolesBasePath],
   );
-
-  const handleTabChange = (key: string) => {
-    if (key !== "roles" && key !== "users") return;
-
-    setActiveTab(key);
-
-    if (key === "users") {
-      setActions([]);
-    }
-  };
 
   return (
     <div className="roles-settings">
       <AppTabs
         items={roleTabs}
         activeKey={activeTab}
-        onChange={handleTabChange}
-        ariaLabel="Quản lý vai trò"
+        onChange={(key) => {
+          setActiveTab(key as RoleTab);
+          setSelectedRowKeys([]);
+        }}
       />
 
       {activeTab === "roles" ? (
-        <section className="roles-settings__content">
-          <h2 className="roles-settings__title">Danh sách vai trò</h2>
-
-          <div className="roles-settings__filter">
-            <label htmlFor="roles-search">Từ khóa</label>
-
+        <>
+          <div className="roles-settings__search">
             <AppSearch
-              id="roles-search"
-              width={345}
-              placeholder="Nhập từ khóa"
+              placeholder="Tìm kiếm theo mã, tên, mô tả"
+              width={320}
               value={keyword}
               onChange={(value) => {
                 setKeyword(value);
@@ -223,19 +225,15 @@ function RolesSettings() {
 
           <div className="roles-settings__table">
             <AppTable<Role>
-              rowKey="id"
               columns={columns}
               dataSource={filteredRoles}
+              rowKey="id"
+              loading={loading}
               selectable
               rowSelection={{
                 selectedRowKeys,
-                onChange: (keys) => {
-                  setSelectedRowKeys([...keys]);
-                },
-                preserveSelectedRowKeys: true,
+                onChange: setSelectedRowKeys,
               }}
-              selectedLabel="vai trò"
-              showSelectedCount
               pagination={{
                 current: currentPage,
                 pageSize,
@@ -247,24 +245,20 @@ function RolesSettings() {
               }}
             />
           </div>
-        </section>
+
+          <AppConfirmModal
+            open={deleteModalOpen}
+            title="Xác nhận xóa vai trò"
+            description={`Bạn có chắc chắn muốn xóa ${selectedRowKeys.length} vai trò đã chọn không?`}
+            confirmText="Xóa"
+            cancelText="Hủy"
+            onConfirm={handleConfirmDelete}
+            onCancel={() => setDeleteModalOpen(false)}
+          />
+        </>
       ) : (
         <RoleUsersSettings />
       )}
-
-      <AppConfirmModal
-        open={deleteModalOpen}
-        type="delete"
-        title="Xác nhận xóa vai trò"
-        description="Các vai trò được chọn sẽ bị xóa khỏi hệ thống"
-        confirmText="Tiếp tục"
-        cancelText="Hủy"
-        showIcon={false}
-        width={500}
-        className="roles-delete-modal"
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteModalOpen(false)}
-      />
     </div>
   );
 }

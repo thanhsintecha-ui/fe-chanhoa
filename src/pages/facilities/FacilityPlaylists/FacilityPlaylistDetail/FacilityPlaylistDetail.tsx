@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Empty } from "antd";
+import { Empty, Spin } from "antd";
+import dayjs from "dayjs";
 
 import PlaylistDetail from "../../../../components/playlists/PlaylistDetail/PlaylistDetail";
 import type {
@@ -8,59 +9,12 @@ import type {
   PlaylistSource,
 } from "../../../../components/playlists/PlaylistDetail/PlaylistDetail";
 
+import { playlistApi } from "../../../../api/playlistApi";
+import { secondsToDuration } from "../../../sources/utils/duration";
 import { createFacilityPlaylistsMock } from "../../data/facilitiesPlaylists.mock";
 import type { FacilityPlaylist } from "../../types/facilityPlaylist.types";
 
 import FacilityPlaylistUsedNews from "../FacilityPlaylistUsedNews";
-
-const mockSources: PlaylistSource[] = [
-  { id: 1, order: 1, name: "Bản mẫu 1", duration: "00:05:30", source: "Media" },
-  { id: 2, order: 2, name: "Bản mẫu 2", duration: "00:05:30", source: "Media" },
-  { id: 3, order: 3, name: "Bản mẫu 3", duration: "00:05:30", source: "Media" },
-  { id: 4, order: 4, name: "Bản mẫu 4", duration: "00:05:30", source: "Media" },
-  {
-    id: 5,
-    order: 5,
-    name: "Bản mẫu 5",
-    duration: "00:05:30",
-    source: "Bản mẫu",
-  },
-  {
-    id: 6,
-    order: 6,
-    name: "Bản mẫu 6",
-    duration: "00:05:30",
-    source: "Bản mẫu",
-  },
-  {
-    id: 7,
-    order: 7,
-    name: "Bản mẫu 6",
-    duration: "00:05:30",
-    source: "Bản mẫu",
-  },
-  {
-    id: 8,
-    order: 8,
-    name: "Bản mẫu 6",
-    duration: "00:05:30",
-    source: "Bản mẫu",
-  },
-  {
-    id: 9,
-    order: 9,
-    name: "Bản mẫu 6",
-    duration: "00:05:30",
-    source: "Bản mẫu",
-  },
-  {
-    id: 10,
-    order: 10,
-    name: "Bản mẫu 6",
-    duration: "00:05:30",
-    source: "Bản mẫu",
-  },
-];
 
 function FacilityPlaylistDetail() {
   const navigate = useNavigate();
@@ -70,13 +24,93 @@ function FacilityPlaylistDetail() {
     playlistId: string;
   }>();
 
-  const playlist = useMemo<FacilityPlaylist | undefined>(() => {
-    if (!facilityId || !playlistId) return undefined;
+  const [playlist, setPlaylist] = useState<FacilityPlaylist | null>(null);
+  const [sources, setSources] = useState<PlaylistSource[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
-    return createFacilityPlaylistsMock(facilityId).find(
-      (item) => String(item.id) === playlistId,
-    );
+  useEffect(() => {
+    let isMounted = true;
+    if (!facilityId || !playlistId) {
+      setLoading(false);
+      return;
+    }
+
+    const fetchDetail = async () => {
+      try {
+        setLoading(true);
+        const res = await playlistApi.getById(playlistId);
+        if (isMounted && res) {
+          setPlaylist({
+            id: res.id,
+            facilityId: res.facilityId,
+            name: res.playlistName,
+            category: "Tin tức",
+            newsType: "Bản tin điện tử",
+            playMode: res.playMode === "Ngẫu nhiên" ? "random" : "sequential",
+            duration: secondsToDuration(res.totalDurationSeconds || 0),
+            description: res.description || "",
+            createdBy: "Quản trị viên",
+            createdAt: dayjs(res.createdAt).isValid()
+              ? dayjs(res.createdAt).format("DD/MM/YYYY HH:mm:ss")
+              : res.createdAt,
+          });
+
+          const mappedSources: PlaylistSource[] = (res.items || []).map(
+            (item, index) => ({
+              id: item.id || String(index + 1),
+              order: item.displayOrder || index + 1,
+              name: item.mediaName || "Nguồn media",
+              duration: secondsToDuration(
+                item.durationSeconds || item.mediaDurationSeconds || 30,
+              ),
+              source: "Media",
+            }),
+          );
+
+          setSources(mappedSources);
+          return;
+        }
+      } catch (err) {
+        console.warn("Không thể tải chi tiết danh sách phát từ API:", err);
+      }
+
+      // Fallback từ mock
+      if (isMounted) {
+        const mock = createFacilityPlaylistsMock(facilityId).find(
+          (item) => String(item.id) === playlistId,
+        );
+        if (mock) {
+          setPlaylist(mock);
+          const mockSources: PlaylistSource[] = (mock.sources || []).map(
+            (s, idx) => ({
+              id: s.id || idx + 1,
+              order: idx + 1,
+              name: s.name,
+              duration: s.duration || "00:05:30",
+              source: s.sourceType === "template" ? "Bản mẫu" : "Media",
+            }),
+          );
+          setSources(mockSources);
+        }
+      }
+    };
+
+    fetchDetail().finally(() => {
+      if (isMounted) setLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, [facilityId, playlistId]);
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: "center", padding: "100px 0" }}>
+        <Spin size="large" tip="Đang tải chi tiết danh sách phát..." />
+      </div>
+    );
+  }
 
   if (!playlist || !playlistId) {
     return (
@@ -96,17 +130,14 @@ function FacilityPlaylistDetail() {
     category: playlist.category,
     createdBy: playlist.createdBy,
     createdAt: playlist.createdAt,
-    description:
-      "description" in playlist && typeof playlist.description === "string"
-        ? playlist.description
-        : undefined,
+    description: playlist.description,
   };
 
   return (
     <PlaylistDetail
       key={playlistId}
       playlist={playlistInfo}
-      sources={mockSources}
+      sources={sources}
       usedNewsContent={<FacilityPlaylistUsedNews playlistId={playlistId} />}
     />
   );

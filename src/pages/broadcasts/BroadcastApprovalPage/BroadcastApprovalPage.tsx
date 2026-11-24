@@ -177,15 +177,15 @@ export const BroadcastApprovalPage: React.FC = () => {
   };
 
   const handleConfirmAction = async () => {
+    if (!id) {
+      message.error("ID bản tin không hợp lệ");
+      setConfirmModal((prev) => ({ ...prev, open: false }));
+      return;
+    }
+
     try {
       if (confirmModal.type === "approve") {
-        if (id) {
-          try {
-            await broadcastApi.approve(id, { overwrite: false });
-          } catch {
-            // fallback nếu id là mock
-          }
-        }
+        await broadcastApi.approve(id, { overwrite: false });
         message.success("Bản tin đã được phê duyệt và sẵn sàng phát sóng!");
       } else {
         const revisionNotes =
@@ -201,13 +201,7 @@ export const BroadcastApprovalPage: React.FC = () => {
             ? "Yêu cầu chỉnh sửa bản tin"
             : "Từ chối duyệt bản tin");
 
-        if (id) {
-          try {
-            await broadcastApi.reject(id, { rejectionReason: revisionNotes });
-          } catch {
-            // fallback nếu id là mock
-          }
-        }
+        await broadcastApi.reject(id, { rejectionReason: revisionNotes });
 
         if (confirmModal.type === "revision") {
           message.success("Đã gửi yêu cầu chỉnh sửa bản tin thành công!");
@@ -215,11 +209,14 @@ export const BroadcastApprovalPage: React.FC = () => {
           message.success("Đã từ chối duyệt bản tin!");
         }
       }
+      navigate(ROUTES.BROADCASTS);
     } catch (err: any) {
-      message.error(err.message || "Thao tác thất bại");
+      console.error("Lỗi khi xử lý duyệt/từ chối bản tin:", err);
+      message.error(
+        err?.response?.data?.message || err?.message || "Thao tác thất bại",
+      );
     } finally {
       setConfirmModal((prev) => ({ ...prev, open: false }));
-      navigate(ROUTES.BROADCASTS);
     }
   };
 

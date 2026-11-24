@@ -18,9 +18,9 @@ import type { AppActionPanelItem } from "../../../components/common/AppActionPan
 import DeviceDistributorModal from "./DeviceDistributorModal";
 import type { DeviceDistributorFormValues } from "./DeviceDistributorModal";
 
-// Types & Mock data
+// Types & API
 import type { DeviceDistributor } from "../types/deviceDistributors.types";
-import { mockDeviceDistributors } from "../data/deviceDistributors.mock";
+import { deviceVendorApi } from "../../../api/deviceVendorApi";
 
 // CSS
 import "./DeviceDistributorsSettings.css";
@@ -32,9 +32,33 @@ function DeviceDistributorsSettings() {
   // DATA
   // =========================
 
-  const [distributors, setDistributors] = useState<DeviceDistributor[]>(() =>
-    mockDeviceDistributors.map((item) => ({ ...item })),
-  );
+  const [distributors, setDistributors] = useState<DeviceDistributor[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  // Nạp danh sách nhà phân phối từ API
+  const fetchDistributors = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await deviceVendorApi.getAll();
+      const mapped: DeviceDistributor[] = (data || []).map((item) => ({
+        id: item.id,
+        code: item.vendorCode,
+        name: item.vendorName,
+        description: item.address || item.website || "",
+      }));
+      setDistributors(mapped);
+    } catch (err: unknown) {
+      console.error("Lỗi khi tải danh sách nhà phân phối:", err);
+      message.error("Không thể tải danh sách nhà phân phối");
+      setDistributors([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDistributors();
+  }, [fetchDistributors]);
 
   // =========================
   // SEARCH
@@ -101,38 +125,37 @@ function DeviceDistributorsSettings() {
     setEditingDistributor(null);
   }, []);
 
-  // =========================
-  // SAVE DISTRIBUTOR
-  // =========================
+  const handleSaveDistributor = async (values: DeviceDistributorFormValues) => {
+    try {
+      if (modalMode === "create") {
+        await deviceVendorApi.create({
+          vendorCode: values.code,
+          vendorName: values.name,
+          address: values.description,
+        });
 
-  const handleSaveDistributor = (values: DeviceDistributorFormValues) => {
-    if (modalMode === "create") {
-      const nextId =
-        distributors.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+        message.success("Thêm nhà phân phối thành công");
+      } else if (modalMode === "edit" && editingDistributor) {
+        await deviceVendorApi.update(String(editingDistributor.id), {
+          vendorCode: values.code,
+          vendorName: values.name,
+          address: values.description,
+        });
 
-      const newDistributor: DeviceDistributor = {
-        id: nextId,
-        ...values,
-      };
+        message.success("Cập nhật nhà phân phối thành công");
+      }
 
-      setDistributors((prev) => [...prev, newDistributor]);
-
-      message.success("Thêm nhà phân phối thành công");
-    } else if (editingDistributor) {
-      setDistributors((prev) =>
-        prev.map((item) =>
-          item.id === editingDistributor.id ? { ...item, ...values } : item,
-        ),
-      );
-
-      message.success("Cập nhật nhà phân phối thành công");
+      closeModal();
+      fetchDistributors();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Thao tác nhà phân phối thất bại";
+      message.error(msg);
     }
-
-    closeModal();
   };
 
   // =========================
-  // DELETE MODAL
+  // DELETE
   // =========================
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -146,20 +169,22 @@ function DeviceDistributorsSettings() {
     setDeleteModalOpen(true);
   }, [selectedRowKeys.length]);
 
-  const closeDeleteModal = useCallback(() => {
-    setDeleteModalOpen(false);
-  }, []);
+  const handleConfirmDelete = async () => {
+    try {
+      for (const id of selectedRowKeys) {
+        await deviceVendorApi.delete(String(id));
+      }
 
-  const handleConfirmDelete = () => {
-    const selectedIds = new Set(selectedRowKeys);
-
-    setDistributors((prev) => prev.filter((item) => !selectedIds.has(item.id)));
-
-    setSelectedRowKeys([]);
-    setCurrentPage(1);
-    setDeleteModalOpen(false);
-
-    message.success("Xóa nhà phân phối thành công");
+      message.success("Xóa nhà phân phối thành công");
+      setSelectedRowKeys([]);
+      setCurrentPage(1);
+      setDeleteModalOpen(false);
+      fetchDistributors();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Xóa nhà phân phối thất bại";
+      message.error(msg);
+    }
   };
 
   // =========================
@@ -169,21 +194,19 @@ function DeviceDistributorsSettings() {
   const actions = useMemo<AppActionPanelItem[]>(
     () => [
       {
-        key: "add-device-distributor",
+        key: "add-distributor",
         icon: <Plus size={24} />,
         tooltip: "Thêm nhà phân phối",
         onClick: openCreateModal,
       },
       {
-        key: "delete-device-distributor",
-        icon: <Trash2 size={24} />,
+        key: "delete-distributor",
+        icon: <Trash2 size={24} color="#F26D21" />,
         tooltip: "Xóa nhà phân phối",
-        danger: true,
-        disabled: selectedRowKeys.length === 0,
         onClick: openDeleteModal,
       },
     ],
-    [openCreateModal, openDeleteModal, selectedRowKeys.length],
+    [openCreateModal, openDeleteModal],
   );
 
   useEffect(() => {
@@ -205,19 +228,19 @@ function DeviceDistributorsSettings() {
       {
         title: "STT",
         key: "stt",
-        width: 80,
+        width: 70,
         align: "center",
         render: (_value, _record, index) =>
           (currentPage - 1) * pageSize + index + 1,
       },
       {
-        title: "Mã nhà cung cấp",
+        title: "Mã nhà phân phối",
         dataIndex: "code",
         key: "code",
-        width: 190,
+        width: 170,
       },
       {
-        title: "Tên nhà cung cấp",
+        title: "Tên nhà phân phối",
         dataIndex: "name",
         key: "name",
         width: 250,
@@ -230,15 +253,15 @@ function DeviceDistributorsSettings() {
       {
         title: "Cập nhật",
         key: "actions",
-        width: 120,
+        width: 100,
         align: "center",
         render: (_value, record) => (
           <AppTableActions
             actions={[
               {
                 key: "edit",
-                icon: <SquarePen size={20} />,
-                tooltip: "Cập nhật nhà phân phối",
+                icon: <SquarePen size={24} color="#F26D21" />,
+                tooltip: "Chỉnh sửa",
                 onClick: () => openEditModal(record),
               },
             ]}
@@ -254,20 +277,16 @@ function DeviceDistributorsSettings() {
   // =========================
 
   return (
-    <div className="device-distributors">
-      {/* PAGE TITLE */}
-      <h2 className="device-distributors__title">
-        Danh sách nhà phân phối thiết bị
+    <div className="device-distributors-settings">
+      <h2 className="device-distributors-settings__title">
+        Nhà phân phối thiết bị
       </h2>
 
-      {/* SEARCH */}
-      <div className="device-distributors__filter">
-        <label htmlFor="device-distributors-search">Từ khóa</label>
-
+      {/* Tìm kiếm */}
+      <div className="device-distributors-settings__search">
         <AppSearch
-          id="device-distributors-search"
-          width={345}
-          placeholder="Nhập từ khóa"
+          placeholder="Tìm kiếm theo mã, tên, mô tả"
+          width={320}
           value={keyword}
           onChange={(value) => {
             setKeyword(value);
@@ -276,22 +295,18 @@ function DeviceDistributorsSettings() {
         />
       </div>
 
-      {/* TABLE */}
-      <div className="device-distributors__table">
+      {/* Bảng dữ liệu */}
+      <div className="device-distributors-settings__table">
         <AppTable<DeviceDistributor>
-          rowKey="id"
           columns={columns}
           dataSource={filteredDistributors}
+          rowKey="id"
+          loading={loading}
           selectable
           rowSelection={{
             selectedRowKeys,
-            onChange: (keys) => {
-              handleSelectionChange([...keys]);
-            },
-            preserveSelectedRowKeys: true,
+            onChange: handleSelectionChange,
           }}
-          showSelectedCount
-          selectedLabel="nhà cung cấp"
           pagination={{
             current: currentPage,
             pageSize,
@@ -304,7 +319,7 @@ function DeviceDistributorsSettings() {
         />
       </div>
 
-      {/* CREATE / EDIT MODAL */}
+      {/* Modal Thêm / Sửa */}
       <DeviceDistributorModal
         open={modalOpen}
         mode={modalMode}
@@ -314,16 +329,15 @@ function DeviceDistributorsSettings() {
         onCancel={closeModal}
       />
 
-      {/* DELETE CONFIRM MODAL */}
+      {/* Modal Xác nhận Xóa */}
       <AppConfirmModal
         open={deleteModalOpen}
-        type="delete"
-        title="Xóa nhà phân phối"
-        description={`Bạn có chắc chắn muốn xóa ${selectedRowKeys.length} nhà phân phối đã chọn?`}
+        title="Xác nhận xóa"
+        description={`Bạn có chắc chắn muốn xóa ${selectedRowKeys.length} nhà phân phối đã chọn không?`}
         confirmText="Xóa"
         cancelText="Hủy"
         onConfirm={handleConfirmDelete}
-        onCancel={closeDeleteModal}
+        onCancel={() => setDeleteModalOpen(false)}
       />
     </div>
   );

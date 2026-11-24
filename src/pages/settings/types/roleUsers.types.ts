@@ -1,7 +1,8 @@
 export type RoleUserStatus = "active" | "inactive";
 
 export interface RoleUser {
-  id: number;
+  id: string | number;
+  rawId?: string;
   username: string;
   password?: string;
   fullName: string;
@@ -9,9 +10,13 @@ export interface RoleUser {
   phone: string;
   email: string;
   role: string;
+  roleId?: string | null;
   status: RoleUserStatus;
   timezone: string;
   updatedAt: string;
+  organizationId?: string | null;
+  facilityId?: string | null;
+  isAssigned?: boolean;
 }
 
 export interface RoleUserFormValues {
@@ -22,6 +27,7 @@ export interface RoleUserFormValues {
   phone: string;
   email: string;
   role: string;
+  roleId?: string | null;
   status: RoleUserStatus;
   timezone: string;
 }

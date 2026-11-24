@@ -17,17 +17,16 @@ import CategoryModal from "./CategoryModal";
 import type { CategoryModalMode } from "./CategoryModal";
 
 import type { Category, CategoryFormValues } from "../types/categories.types";
-
-import { mockCategories } from "../data/categories.mock";
+import { mediaCategoryApi } from "../../../api/mediaCategoryApi";
 
 import "./CategoriesSettings.css";
 
 function CategoriesSettings() {
   const { setActions } = useActionPanel();
+  const navigate = useNavigate();
 
-  const [categories, setCategories] = useState<Category[]>(() =>
-    mockCategories.map((item) => ({ ...item })),
-  );
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [keyword, setKeyword] = useState("");
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
@@ -39,9 +38,32 @@ function CategoriesSettings() {
   const [modalMode, setModalMode] = useState<CategoryModalMode>("create");
 
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
-
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const navigate = useNavigate();
+
+  // Nạp danh sách lĩnh vực từ API
+  const fetchCategories = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await mediaCategoryApi.getAll();
+      const mapped: Category[] = (data || []).map((item) => ({
+        id: item.id,
+        code: item.description || item.categoryName.substring(0, 10).toUpperCase(),
+        name: item.categoryName,
+        description: item.description,
+      }));
+      setCategories(mapped);
+    } catch (err: unknown) {
+      console.error("Lỗi khi tải danh sách lĩnh vực:", err);
+      message.error("Không thể tải danh sách lĩnh vực");
+      setCategories([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
   const filteredCategories = useMemo(() => {
     const search = keyword.trim().toLowerCase();
@@ -79,25 +101,27 @@ function CategoriesSettings() {
     setEditingCategory(null);
   }, []);
 
-  const handleSaveCategory = (values: CategoryFormValues) => {
-    if (modalMode === "create") {
-      const nextId =
-        categories.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-
-      setCategories((prev) => [...prev, { id: nextId, ...values }]);
-
-      message.success("Thêm lĩnh vực thành công");
-    } else if (modalMode === "edit" && editingCategory) {
-      setCategories((prev) =>
-        prev.map((item) =>
-          item.id === editingCategory.id ? { ...item, ...values } : item,
-        ),
-      );
-
-      message.success("Cập nhật lĩnh vực thành công");
+  const handleSaveCategory = async (values: CategoryFormValues) => {
+    try {
+      if (modalMode === "create") {
+        await mediaCategoryApi.create({
+          categoryName: values.name,
+          description: values.code,
+        });
+        message.success("Thêm lĩnh vực thành công");
+      } else if (modalMode === "edit" && editingCategory) {
+        await mediaCategoryApi.update(String(editingCategory.id), {
+          categoryName: values.name,
+          description: values.code,
+        });
+        message.success("Cập nhật lĩnh vực thành công");
+      }
+      closeModal();
+      fetchCategories();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Thao tác lĩnh vực thất bại";
+      message.error(msg);
     }
-
-    closeModal();
   };
 
   const openDeleteModal = useCallback(() => {
@@ -109,16 +133,20 @@ function CategoriesSettings() {
     setDeleteModalOpen(true);
   }, [selectedRowKeys.length]);
 
-  const handleConfirmDelete = () => {
-    const selectedIds = new Set(selectedRowKeys);
-
-    setCategories((prev) => prev.filter((item) => !selectedIds.has(item.id)));
-
-    setSelectedRowKeys([]);
-    setCurrentPage(1);
-    setDeleteModalOpen(false);
-
-    message.success("Xóa lĩnh vực thành công");
+  const handleConfirmDelete = async () => {
+    try {
+      for (const id of selectedRowKeys) {
+        await mediaCategoryApi.delete(String(id));
+      }
+      message.success("Xóa lĩnh vực thành công");
+      setSelectedRowKeys([]);
+      setCurrentPage(1);
+      setDeleteModalOpen(false);
+      fetchCategories();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Xóa lĩnh vực thất bại";
+      message.error(msg);
+    }
   };
 
   const actions = useMemo<AppActionPanelItem[]>(
@@ -126,19 +154,17 @@ function CategoriesSettings() {
       {
         key: "add-category",
         icon: <Plus size={24} />,
-        tooltip: "Thêm lĩnh vực",
+        tooltip: "Thêm mới lĩnh vực",
         onClick: openCreateModal,
       },
       {
         key: "delete-category",
-        icon: <Trash2 size={24} />,
-        tooltip: "Xóa lĩnh vực",
-        danger: true,
-        disabled: selectedRowKeys.length === 0,
+        icon: <Trash2 size={24} color="#F26D21" />,
+        tooltip: "Xóa lĩnh vực đã chọn",
         onClick: openDeleteModal,
       },
     ],
-    [openCreateModal, openDeleteModal, selectedRowKeys.length],
+    [openCreateModal, openDeleteModal],
   );
 
   useEffect(() => {
@@ -156,7 +182,7 @@ function CategoriesSettings() {
       {
         title: "STT",
         key: "stt",
-        width: 80,
+        width: 70,
         align: "center",
         render: (_value, _record, index) =>
           (currentPage - 1) * pageSize + index + 1,
@@ -165,7 +191,7 @@ function CategoriesSettings() {
         title: "Mã lĩnh vực",
         dataIndex: "code",
         key: "code",
-        width: 260,
+        width: 150,
       },
       {
         title: "Tên lĩnh vực",
@@ -175,22 +201,22 @@ function CategoriesSettings() {
       {
         title: "Cập nhật",
         key: "actions",
-        width: 180,
+        width: 100,
         align: "center",
         render: (_value, record) => (
           <AppTableActions
             actions={[
               {
-                key: "edit",
-                icon: <SquarePen size={20} />,
-                tooltip: "Cập nhật lĩnh vực",
-                onClick: () => openEditModal(record),
+                key: "view",
+                icon: <Info size={24} color="#F26D21" />,
+                tooltip: "Chi tiết",
+                onClick: () => openViewModal(record),
               },
               {
-                key: "info",
-                icon: <Info size={20} />,
-                tooltip: "Xem thông tin lĩnh vực",
-                onClick: () => openViewModal(record),
+                key: "edit",
+                icon: <SquarePen size={24} color="#F26D21" />,
+                tooltip: "Chỉnh sửa",
+                onClick: () => openEditModal(record),
               },
             ]}
           />
@@ -202,17 +228,12 @@ function CategoriesSettings() {
 
   return (
     <div className="categories-settings">
-      <h2 className="categories-settings__title">
-        Danh sách danh mục và lĩnh vực
-      </h2>
+      <h2 className="categories-settings__title">Lĩnh vực</h2>
 
-      <div className="categories-settings__filter">
-        <label htmlFor="categories-search">Từ khóa</label>
-
+      <div className="categories-settings__search">
         <AppSearch
-          id="categories-search"
-          width={345}
-          placeholder="Nhập từ khóa"
+          placeholder="Tìm kiếm theo mã, tên lĩnh vực"
+          width={320}
           value={keyword}
           onChange={(value) => {
             setKeyword(value);
@@ -223,19 +244,15 @@ function CategoriesSettings() {
 
       <div className="categories-settings__table">
         <AppTable<Category>
-          rowKey="id"
           columns={columns}
           dataSource={filteredCategories}
+          rowKey="id"
+          loading={loading}
           selectable
           rowSelection={{
             selectedRowKeys,
-            onChange: (keys) => {
-              setSelectedRowKeys([...keys]);
-            },
-            preserveSelectedRowKeys: true,
+            onChange: setSelectedRowKeys,
           }}
-          showSelectedCount
-          selectedLabel="lĩnh vực"
           pagination={{
             current: currentPage,
             pageSize,
@@ -259,14 +276,10 @@ function CategoriesSettings() {
 
       <AppConfirmModal
         open={deleteModalOpen}
-        type="delete"
-        title="Xác nhận xóa lĩnh vực"
-        description="Lĩnh vực này sẽ bị xóa khỏi hệ thống"
-        confirmText="Tiếp tục"
+        title="Xác nhận xóa"
+        description={`Bạn có chắc chắn muốn xóa ${selectedRowKeys.length} lĩnh vực đã chọn không?`}
+        confirmText="Xóa"
         cancelText="Hủy"
-        showIcon={false}
-        width={500}
-        className="categories-delete-modal"
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteModalOpen(false)}
       />

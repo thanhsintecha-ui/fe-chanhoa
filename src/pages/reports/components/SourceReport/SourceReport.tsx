@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Dayjs } from "dayjs";
 
@@ -32,6 +32,10 @@ import type {
   SourceBroadcastStatistic,
   SourceCircleStatistic,
 } from "../../types/sourceReport.types";
+
+import ReportDetailModal from "../ReportDetailModal/ReportDetailModal";
+import { exportToCsv } from "../../../../utils/exportCsv";
+import { ROUTES } from "../../../../constants/route.constants";
 
 import "./SourceReport.css";
 
@@ -69,10 +73,14 @@ function SourceReport() {
   const [loading, setLoading] = useState<boolean>(true);
 
   // Bộ lọc
-  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(dayjs());
-  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(dayjs());
+  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(null);
+  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(null);
   const [selectedFacility, setSelectedFacility] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Modal chi tiết
+  const [detailItem, setDetailItem] = useState<SourceReportItem | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const pageSize = 10;
 
@@ -82,9 +90,11 @@ function SourceReport() {
     const fetchReport = async () => {
       try {
         setLoading(true);
-        const data = await reportApi.getSourceReports(
-          currentFacility?.organizationId || undefined,
-        );
+        const data = await reportApi.getSourceReports({
+          organizationId: currentFacility?.organizationId || undefined,
+          date: selectedDate,
+          time: selectedTime,
+        });
 
         if (isMounted) {
           setReports(data.items);
@@ -105,25 +115,7 @@ function SourceReport() {
     return () => {
       isMounted = false;
     };
-  }, [currentFacility?.organizationId]);
-
-  // Đăng ký nút xuất báo cáo
-  useEffect(() => {
-    setActions([
-      {
-        key: "export",
-        icon: <FileInput size={24} color="#F26D21" />,
-        tooltip: "Xuất báo cáo",
-        onClick: () => {
-          message.info("Chức năng xuất báo cáo sẽ được tích hợp sau.");
-        },
-      },
-    ]);
-
-    return () => {
-      setActions([]);
-    };
-  }, [setActions]);
+  }, [currentFacility?.organizationId, selectedDate, selectedTime]);
 
   // Danh sách cơ sở cho AppSelect
   const facilityOptions = useMemo(
@@ -199,10 +191,69 @@ function SourceReport() {
     [filteredCircles],
   );
 
+  // Xử lý xuất báo cáo CSV
+  const handleExport = useCallback(() => {
+    if (filteredReports.length === 0) {
+      message.warning("Không có dữ liệu nguồn tin để xuất báo cáo");
+      return;
+    }
+
+    const headers = [
+      "STT",
+      "Mã cơ sở",
+      "Tên cơ sở",
+      "Số lượng media",
+      "Bản tin đang phát",
+      "Bản tin đã hủy",
+      "Bản tin đã phát xong",
+      "Bản tin chưa đến lịch",
+    ];
+
+    const rows = filteredReports.map((item, index) => {
+      const stat = statistics.find((s) => s.facilityName === item.facilityName);
+      return [
+        index + 1,
+        item.id,
+        item.facilityName,
+        item.deviceCount,
+        stat?.playing ?? 0,
+        stat?.cancelled ?? 0,
+        stat?.completed ?? 0,
+        stat?.unscheduled ?? 0,
+      ];
+    });
+
+    const filename = `Bao_cao_nguon_tin_${dayjs().format("YYYYMMDD_HHmmss")}.csv`;
+    exportToCsv(filename, headers, rows);
+    message.success("Xuất báo cáo nguồn tin thành công!");
+  }, [filteredReports, statistics]);
+
+  // Đăng ký nút xuất báo cáo
+  useEffect(() => {
+    setActions([
+      {
+        key: "export",
+        icon: <FileInput size={24} color="#F26D21" />,
+        tooltip: "Xuất báo cáo",
+        onClick: handleExport,
+      },
+    ]);
+
+    return () => {
+      setActions([]);
+    };
+  }, [setActions, handleExport]);
+
   // Xem chi tiết
   const handleViewDetail = (record: SourceReportItem) => {
-    message.info(`Xem chi tiết nguồn tin tại: ${record.facilityName}`);
+    setDetailItem(record);
+    setIsDetailOpen(true);
   };
+
+  const selectedSourceStat = useMemo(() => {
+    if (!detailItem) return null;
+    return statistics.find((s) => s.facilityName === detailItem.facilityName);
+  }, [detailItem, statistics]);
 
   // Cấu hình bảng
   const columns: ColumnsType<SourceReportItem> = [
@@ -221,17 +272,10 @@ function SourceReport() {
       width: 150,
     },
     {
-      title: "Số lượng thiết bị",
+      title: "Số lượng file Media",
       dataIndex: "deviceCount",
       key: "deviceCount",
-      width: 115,
-      align: "center",
-    },
-    {
-      title: "Số lượng thiết bị khác",
-      dataIndex: "otherDeviceCount",
-      key: "otherDeviceCount",
-      width: 145,
+      width: 140,
       align: "center",
     },
     {
@@ -325,6 +369,38 @@ function SourceReport() {
           />
         </div>
       </div>
+
+      {/* Modal xem chi tiết */}
+      {detailItem && (
+        <ReportDetailModal
+          visible={isDetailOpen}
+          onClose={() => setIsDetailOpen(false)}
+          title="Chi tiết Báo cáo Nguồn tin"
+          facilityName={detailItem.facilityName}
+          details={[
+            { label: "Mã cơ sở", value: detailItem.id },
+            { label: "Số lượng file Media", value: detailItem.deviceCount },
+            {
+              label: "Bản tin sử dụng đang phát",
+              value: selectedSourceStat?.playing ?? 0,
+            },
+            {
+              label: "Bản tin sử dụng đã hủy",
+              value: selectedSourceStat?.cancelled ?? 0,
+            },
+            {
+              label: "Bản tin sử dụng đã phát xong",
+              value: selectedSourceStat?.completed ?? 0,
+            },
+            {
+              label: "Bản tin sử dụng chưa đến lịch",
+              value: selectedSourceStat?.unscheduled ?? 0,
+            },
+          ]}
+          targetRoute={ROUTES.SOURCE_MEDIA}
+          targetRouteLabel="Đến Quản lý Nguồn tin"
+        />
+      )}
     </div>
   );
 }

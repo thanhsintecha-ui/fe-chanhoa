@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Empty, Spin, message } from "antd";
 import { Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -14,17 +14,12 @@ import { useActionPanel } from "../../../contexts/ActionPanelContext";
 import { useFacility } from "../../../contexts/FacilityContext";
 import { templateApi } from "../../../api/templateApi";
 import { mediaApi } from "../../../api/mediaApi";
+import { broadcastApi } from "../../../api/broadcastApi";
+import type { TemplateUsedNewsItem } from "../../../components/templates/TemplateUsedNews/TemplateUsedNews";
 import {
   mapFormDataToTemplateUpsertRequest,
   mapTemplateResponseToStoredSourceTemplate,
 } from "./utils/templateMapper";
-
-import { sourceTemplateSourcesMock } from "./data/sourceTemplateSources.mock";
-
-import {
-  createSourceTemplateUsedNewsMock,
-  deleteSourceTemplateUsedNews,
-} from "./data/SourceTemplateUsedNews.mock";
 
 import {
   facilityNewsTypeOptions,
@@ -71,7 +66,7 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
     undefined,
   );
   const [loading, setLoading] = useState<boolean>(false);
-  const [sources, setSources] = useState<TemplateSource[]>(sourceTemplateSourcesMock);
+  const [sources, setSources] = useState<TemplateSource[]>([]);
 
   const isCreate = mode === "create";
   const isEdit = mode === "edit";
@@ -83,7 +78,7 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
     const fetchSources = async () => {
       try {
         const mediaItems = await mediaApi.getAll();
-        if (isMounted && mediaItems && mediaItems.length > 0) {
+        if (isMounted && mediaItems) {
           const mappedSources: TemplateSource[] = mediaItems.map((item) => {
             let type: "video" | "audio" | "image" = "image";
             const lowerType = (item.fileType || "").toLowerCase();
@@ -110,7 +105,8 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
           setSources(mappedSources);
         }
       } catch (err) {
-        console.warn("Không thể nạp media làm nguồn template, sử dụng fallback:", err);
+        console.warn("Không thể nạp media làm nguồn template:", err);
+        if (isMounted) setSources([]);
       }
     };
 
@@ -238,6 +234,53 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
     }
   };
 
+  const handleLoadNews = useCallback(
+    async (id: string): Promise<TemplateUsedNewsItem[]> => {
+      try {
+        const res = await broadcastApi.getList({
+          pageIndex: 1,
+          pageSize: 100,
+        });
+        if (!res?.items) return [];
+        return res.items
+          .filter(
+            (b) =>
+              b.description?.includes(id) ||
+              (template && b.broadcastName?.includes(template.name)),
+          )
+          .map((b) => ({
+            id: b.id,
+            templateId: id,
+            code: b.broadcastCode || b.id.substring(0, 8),
+            title: b.broadcastName,
+            newsType: b.isPriority ? "urgent" : "normal",
+            approvalStatus: b.status,
+            broadcastStatus: b.status,
+            repeatType: "none",
+            startDate: b.createdAt ? b.createdAt.substring(0, 10) : null,
+            endDate: null,
+            broadcastTime: "-",
+            facilityName: b.facilityName || "-",
+            createdBy: "Hệ thống",
+          }));
+      } catch (err) {
+        console.warn("Lỗi khi tải bản tin sử dụng bản mẫu:", err);
+        return [];
+      }
+    },
+    [template],
+  );
+
+  const handleDeleteNews = useCallback(async (_tid: string, ids: string[]) => {
+    try {
+      await Promise.all(ids.map((id) => broadcastApi.delete(id)));
+      message.success(`Đã xóa ${ids.length} bản tin thành công`);
+    } catch (err: any) {
+      console.error("Lỗi xóa bản tin:", err);
+      message.error(`Không thể xóa bản tin: ${err?.message || "Lỗi máy chủ"}`);
+    }
+  }, []);
+
   // ActionPanel:
   // - Không hiển thị khi thêm mới
   // - Không cho xóa bản mẫu đang sử dụng
@@ -338,8 +381,8 @@ function SourceTemplateFormPage({ mode }: SourceTemplateFormPageProps) {
       {isView && activeTab === "news" && template && (
         <TemplateUsedNews
           templateId={template.id}
-          loadNews={createSourceTemplateUsedNewsMock}
-          deleteNews={deleteSourceTemplateUsedNews}
+          loadNews={handleLoadNews}
+          deleteNews={handleDeleteNews}
           filterOptions={filterOptions}
         />
       )}

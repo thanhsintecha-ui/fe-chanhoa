@@ -43,7 +43,9 @@ export interface TemplateUsedNewsFilterOptions {
 
 interface TemplateUsedNewsProps {
   templateId: string;
-  loadNews: (templateId: string) => TemplateUsedNewsItem[];
+  loadNews: (
+    templateId: string,
+  ) => TemplateUsedNewsItem[] | Promise<TemplateUsedNewsItem[]>;
   deleteNews: (templateId: string, ids: string[]) => void | Promise<void>;
   filterOptions: TemplateUsedNewsFilterOptions;
   onViewNews?: (item: TemplateUsedNewsItem) => void;
@@ -88,9 +90,10 @@ function TemplateUsedNews({
   onEditNews,
 }: TemplateUsedNewsProps) {
   const { setActions } = useActionPanel();
-  const [news, setNews] = useState<TemplateUsedNewsItem[]>(() =>
-    loadNews(templateId),
-  );
+  const [news, setNews] = useState<TemplateUsedNewsItem[]>(() => {
+    const initial = loadNews(templateId);
+    return Array.isArray(initial) ? initial : [];
+  });
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const [newsType, setNewsType] = useState("all");
   const [approval, setApproval] = useState("all");
@@ -101,7 +104,12 @@ function TemplateUsedNews({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   useEffect(() => {
-    setNews(loadNews(templateId));
+    const res = loadNews(templateId);
+    if (res instanceof Promise) {
+      res.then((data) => setNews(data || [])).catch(() => setNews([]));
+    } else {
+      setNews(res || []);
+    }
     setSelectedRowKeys([]);
     setNewsType("all");
     setApproval("all");

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Dayjs } from "dayjs";
 
@@ -31,6 +31,10 @@ import type {
   BroadcastStatistic,
   BroadcastCircleStatistic,
 } from "../../types/broadcastReport.types";
+
+import ReportDetailModal from "../ReportDetailModal/ReportDetailModal";
+import { exportToCsv } from "../../../../utils/exportCsv";
+import { ROUTES } from "../../../../constants/route.constants";
 
 import "./BroadcastReport.css";
 
@@ -68,10 +72,14 @@ function BroadcastReport() {
   const [loading, setLoading] = useState<boolean>(true);
 
   // Bộ lọc
-  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(dayjs());
-  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(dayjs());
+  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(null);
+  const [selectedTime, setSelectedTime] = useState<Dayjs | null>(null);
   const [selectedFacility, setSelectedFacility] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Modal xem chi tiết
+  const [detailItem, setDetailItem] = useState<BroadcastReportItem | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const pageSize = 10;
 
@@ -81,9 +89,11 @@ function BroadcastReport() {
     const fetchReport = async () => {
       try {
         setLoading(true);
-        const data = await reportApi.getBroadcastReports(
-          currentFacility?.organizationId || undefined,
-        );
+        const data = await reportApi.getBroadcastReports({
+          organizationId: currentFacility?.organizationId || undefined,
+          date: selectedDate,
+          time: selectedTime,
+        });
 
         if (isMounted) {
           setReports(data.items);
@@ -104,23 +114,7 @@ function BroadcastReport() {
     return () => {
       isMounted = false;
     };
-  }, [currentFacility?.organizationId]);
-
-  // Đăng ký nút xuất báo cáo
-  useEffect(() => {
-    setActions([
-      {
-        key: "export",
-        icon: <FileInput size={24} color="#F26D21" />,
-        tooltip: "Xuất báo cáo",
-        onClick: () => {
-          message.info("Chức năng xuất báo cáo sẽ được tích hợp sau.");
-        },
-      },
-    ]);
-
-    return () => setActions([]);
-  }, [setActions]);
+  }, [currentFacility?.organizationId, selectedDate, selectedTime]);
 
   // Danh sách cơ sở
   const facilityOptions = useMemo(
@@ -193,10 +187,69 @@ function BroadcastReport() {
     [filteredCircles],
   );
 
+  // Xử lý xuất báo cáo CSV
+  const handleExport = useCallback(() => {
+    if (filteredReports.length === 0) {
+      message.warning("Không có dữ liệu bản tin để xuất báo cáo");
+      return;
+    }
+
+    const headers = [
+      "STT",
+      "Mã cơ sở",
+      "Tên cơ sở",
+      "Số lượng thiết bị",
+      "Số lượng thiết bị khác",
+      "Bản tin đang phát",
+      "Bản tin đã hủy",
+      "Bản tin đã phát xong",
+      "Bản tin chưa đến lịch",
+    ];
+
+    const rows = filteredReports.map((item, index) => {
+      const stat = statistics.find((s) => s.facilityName === item.facilityName);
+      return [
+        index + 1,
+        item.id,
+        item.facilityName,
+        item.deviceCount,
+        item.otherDeviceCount,
+        stat?.playing ?? 0,
+        stat?.cancelled ?? 0,
+        stat?.completed ?? 0,
+        stat?.unscheduled ?? 0,
+      ];
+    });
+
+    const filename = `Bao_cao_ban_tin_${dayjs().format("YYYYMMDD_HHmmss")}.csv`;
+    exportToCsv(filename, headers, rows);
+    message.success("Xuất báo cáo bản tin thành công!");
+  }, [filteredReports, statistics]);
+
+  // Đăng ký nút xuất báo cáo
+  useEffect(() => {
+    setActions([
+      {
+        key: "export",
+        icon: <FileInput size={24} color="#F26D21" />,
+        tooltip: "Xuất báo cáo",
+        onClick: handleExport,
+      },
+    ]);
+
+    return () => setActions([]);
+  }, [setActions, handleExport]);
+
   // Xem chi tiết
   const handleViewDetail = (record: BroadcastReportItem) => {
-    message.info(`Xem chi tiết bản tin tại: ${record.facilityName}`);
+    setDetailItem(record);
+    setIsDetailOpen(true);
   };
+
+  const selectedBroadcastStat = useMemo(() => {
+    if (!detailItem) return null;
+    return statistics.find((s) => s.facilityName === detailItem.facilityName);
+  }, [detailItem, statistics]);
 
   // Cấu hình bảng
   const columns: ColumnsType<BroadcastReportItem> = [
@@ -319,6 +372,42 @@ function BroadcastReport() {
           />
         </div>
       </div>
+
+      {/* Modal xem chi tiết */}
+      {detailItem && (
+        <ReportDetailModal
+          visible={isDetailOpen}
+          onClose={() => setIsDetailOpen(false)}
+          title="Chi tiết Báo cáo Bản tin"
+          facilityName={detailItem.facilityName}
+          details={[
+            { label: "Mã cơ sở", value: detailItem.id },
+            { label: "Số lượng thiết bị", value: detailItem.deviceCount },
+            {
+              label: "Số lượng thiết bị khác",
+              value: detailItem.otherDeviceCount,
+            },
+            {
+              label: "Bản tin đang phát",
+              value: selectedBroadcastStat?.playing ?? 0,
+            },
+            {
+              label: "Bản tin đã hủy",
+              value: selectedBroadcastStat?.cancelled ?? 0,
+            },
+            {
+              label: "Bản tin đã phát xong",
+              value: selectedBroadcastStat?.completed ?? 0,
+            },
+            {
+              label: "Bản tin chưa đến lịch",
+              value: selectedBroadcastStat?.unscheduled ?? 0,
+            },
+          ]}
+          targetRoute={ROUTES.BROADCASTS}
+          targetRouteLabel="Đến Quản lý bản tin"
+        />
+      )}
     </div>
   );
 }

@@ -24,15 +24,13 @@ import type {
   RoleUserStatus,
 } from "../../types/roleUsers.types";
 
-import { mockRoleUsers } from "../../data/roleUsers.mock";
-import { mockRoles } from "../../data/roles.mock";
+import { userApi, type UserDto } from "../../../../api/userApi";
+import { rolesApi, type Role } from "../../../../api/rolesApi";
 
 import "./RoleUsersSettings.css";
 
 type PermissionTab = "assigned" | "unassigned";
 
-// Các trường bổ sung dành cho System User.
-// Cần đối chiếu tên trường với API khi tích hợp Backend.
 type SystemRoleUser = RoleUser & {
   phoneNumber?: string;
   phone?: string;
@@ -45,9 +43,7 @@ const getAssignedStatus = (user: SystemRoleUser): boolean => {
   if (typeof user.isAssigned === "boolean") {
     return user.isAssigned;
   }
-
-  // Quy tắc tạm thời cho dữ liệu mock.
-  return Boolean(user.role && user.role.trim());
+  return Boolean(user.role && user.role.trim() && user.role !== "Chưa phân quyền");
 };
 
 function RoleUsersSettings() {
@@ -56,9 +52,9 @@ function RoleUsersSettings() {
 
   const { setActions } = useActionPanel();
 
-  const [users, setUsers] = useState<RoleUser[]>(() =>
-    mockRoleUsers.map((item) => ({ ...item })),
-  );
+  const [users, setUsers] = useState<RoleUser[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [permissionTab, setPermissionTab] = useState<PermissionTab>("assigned");
 
@@ -77,13 +73,59 @@ function RoleUsersSettings() {
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
+  // Nạp dữ liệu người dùng và vai trò từ API
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [usersRes, rolesRes] = await Promise.all([
+        userApi.getAll({ Page: 1, PageSize: 200 }).catch(() => ({ items: [] })),
+        rolesApi.getRoles().catch(() => []),
+      ]);
+
+      setRoles(rolesRes || []);
+
+      const mappedUsers: RoleUser[] = (usersRes.items || []).map(
+        (u: UserDto, idx) => ({
+          id: idx + 1,
+          rawId: u.id,
+          username: u.username,
+          fullName: u.fullName,
+          email: u.email,
+          phone: u.phoneNumber || "",
+          identityNumber: "",
+          role: u.roleName || u.roleCode || "Chưa phân quyền",
+          roleId: u.roleId,
+          status: u.isActive ? "active" : "inactive",
+          timezone: "Asia/Ho_Chi_Minh",
+          updatedAt: u.createdAt
+            ? new Date(u.createdAt).toLocaleDateString("vi-VN")
+            : "",
+          organizationId: u.organizationId,
+          facilityId: u.facilityId,
+          isAssigned: Boolean(u.roleId || u.roleCode || u.roleName),
+        }),
+      );
+
+      setUsers(mappedUsers);
+    } catch (err: unknown) {
+      console.error("Lỗi khi tải dữ liệu người dùng:", err);
+      message.error("Không thể tải danh sách người dùng");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
   const roleOptions = useMemo(
     () =>
-      mockRoles.map((role) => ({
-        label: role.name,
-        value: role.code,
+      roles.map((r) => ({
+        label: r.roleName,
+        value: r.roleCode,
       })),
-    [],
+    [roles],
   );
 
   const filteredUsers = useMemo(() => {
@@ -156,42 +198,51 @@ function RoleUsersSettings() {
     setEditingUser(null);
   }, []);
 
-  const handleSaveUser = (values: RoleUserFormValues) => {
-    if (modalMode === "create") {
-      const nextId = users.reduce((max, user) => Math.max(max, user.id), 0) + 1;
-
-      const { password: _password, ...safeValues } = values;
-      void _password;
-
-      setUsers((prev) => [
-        ...prev,
-        {
-          id: nextId,
-          ...safeValues,
-          updatedAt: new Date().toLocaleString("vi-VN"),
-        },
-      ]);
-
-      message.success("Thêm tài khoản thành công");
-    } else if (editingUser) {
-      setUsers((prev) =>
-        prev.map((user) =>
-          user.id === editingUser.id
-            ? {
-                ...user,
-                role: values.role,
-                status: values.status,
-                timezone: values.timezone,
-                updatedAt: new Date().toLocaleString("vi-VN"),
-              }
-            : user,
-        ),
+  const handleSaveUser = async (values: RoleUserFormValues) => {
+    try {
+      const matchedRole = roles.find(
+        (r) => r.roleCode === values.role || r.roleName === values.role,
       );
+      const roleId = matchedRole?.id || "00000000-0000-0000-0000-000000000000";
 
-      message.success("Cập nhật tài khoản thành công");
+      if (modalMode === "create") {
+        await userApi.create({
+          username: values.username,
+          password: values.password || "User@123456",
+          fullName: values.fullName,
+          email: values.email,
+          phoneNumber: values.phone,
+          organizationId: "94edb2c4-12d3-4ac2-b637-a39a82e0f589",
+          facilityId: "00000000-0000-0000-0000-000000000000",
+          roleId,
+          isActive: values.status === "active",
+        });
+
+        message.success("Thêm tài khoản thành công");
+      } else if (editingUser && editingUser.rawId) {
+        await userApi.update(editingUser.rawId, {
+          fullName: values.fullName,
+          email: values.email,
+          phoneNumber: values.phone,
+          organizationId:
+            editingUser.organizationId ||
+            "94edb2c4-12d3-4ac2-b637-a39a82e0f589",
+          facilityId:
+            editingUser.facilityId || "00000000-0000-0000-0000-000000000000",
+          roleId,
+          isActive: values.status === "active",
+        });
+
+        message.success("Cập nhật tài khoản thành công");
+      }
+
+      closeModal();
+      fetchData();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Thao tác người dùng thất bại";
+      message.error(msg);
     }
-
-    closeModal();
   };
 
   const openDeleteModal = useCallback(() => {
@@ -203,16 +254,26 @@ function RoleUsersSettings() {
     setDeleteModalOpen(true);
   }, [selectedRowKeys.length]);
 
-  const handleConfirmDelete = () => {
-    const selectedIds = new Set(selectedRowKeys);
+  const handleConfirmDelete = async () => {
+    try {
+      const selectedUsers = users.filter((u) => selectedRowKeys.includes(u.id));
 
-    setUsers((prev) => prev.filter((user) => !selectedIds.has(user.id)));
+      for (const u of selectedUsers) {
+        if (u.rawId) {
+          await userApi.updateStatus(u.rawId, false);
+        }
+      }
 
-    setSelectedRowKeys([]);
-    setCurrentPage(1);
-    setDeleteModalOpen(false);
-
-    message.success("Xóa người dùng thành công");
+      message.success("Đã khóa các tài khoản người dùng đã chọn");
+      setSelectedRowKeys([]);
+      setCurrentPage(1);
+      setDeleteModalOpen(false);
+      fetchData();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Thao tác khóa người dùng thất bại";
+      message.error(msg);
+    }
   };
 
   const actions = useMemo<AppActionPanelItem[]>(
@@ -230,7 +291,7 @@ function RoleUsersSettings() {
       {
         key: "delete-user",
         icon: <Trash2 size={24} />,
-        tooltip: "Xóa người dùng",
+        tooltip: "Khóa người dùng",
         danger: true,
         disabled: selectedRowKeys.length === 0,
         onClick: openDeleteModal,
@@ -303,9 +364,7 @@ function RoleUsersSettings() {
         key: "role",
         width: 150,
         render: (value: string) =>
-          roleOptions.find((role) => role.value === value)?.label ??
-          value ??
-          "—",
+          roleOptions.find((r) => r.value === value)?.label ?? value ?? "—",
       });
     }
 
@@ -436,6 +495,7 @@ function RoleUsersSettings() {
           rowKey="id"
           columns={columns}
           dataSource={filteredUsers}
+          loading={loading}
           selectable
           rowSelection={{
             selectedRowKeys,
@@ -471,12 +531,12 @@ function RoleUsersSettings() {
       <AppConfirmModal
         open={deleteModalOpen}
         type="delete"
-        title="Xác nhận xóa vai trò người dùng"
+        title="Xác nhận khóa người dùng"
         description={
           <>
-            Các vai trò người dùng được chọn sẽ bị xóa,
+            Các tài khoản người dùng được chọn sẽ bị khóa hoạt động.
             <br />
-            không thể khôi phục. Tiếp tục xóa hay Hủy bỏ?
+            Tiếp tục khóa hay Hủy bỏ?
           </>
         }
         confirmText="Tiếp tục"

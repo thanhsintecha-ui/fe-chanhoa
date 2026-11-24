@@ -21,6 +21,7 @@ import PlaylistUsedNews from "../../../../components/playlists/PlaylistUsedNews/
 import { useActionPanel } from "../../../../contexts/ActionPanelContext";
 import type { AppActionPanelItem } from "../../../../components/common/AppActionPanel";
 
+import { broadcastApi } from "../../../../api/broadcastApi";
 import {
   createFacilityPlaylistNewsMock,
   facilityNewsTypeOptions,
@@ -79,7 +80,46 @@ function FacilityPlaylistUsedNews({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   useEffect(() => {
-    setNews(createFacilityPlaylistNewsMock(playlistId));
+    let isMounted = true;
+
+    const fetchNews = async () => {
+      try {
+        const res = await broadcastApi.getList({ pageIndex: 1, pageSize: 100 });
+        if (isMounted && res?.items && res.items.length > 0) {
+          const mapped: FacilityPlaylistNews[] = res.items.map((b) => ({
+            id: b.id,
+            playlistId: playlistId,
+            code: b.broadcastCode || "BT-001",
+            title: b.broadcastName || "Bản tin",
+            newsType: b.isPriority ? "Tin ưu tiên" : "Tin thường",
+            approvalStatus:
+              b.status === "Đã duyệt"
+                ? "Đã duyệt"
+                : b.status === "Từ chối duyệt"
+                  ? "Từ chối duyệt"
+                  : "Chờ duyệt",
+            broadcastStatus: (b.status as any) || "Chưa phát",
+            repeatType: "Không lặp",
+            startDate: b.createdAt,
+            endDate: undefined,
+            broadcastTime: undefined,
+            facilityName: b.facilityName || "Cơ sở",
+            createdBy: b.approvedBy || "Quản trị viên",
+          }));
+
+          setNews(mapped);
+          return;
+        }
+      } catch (err) {
+        console.warn("Không thể tải bản tin từ API:", err);
+      }
+
+      if (isMounted) {
+        setNews(createFacilityPlaylistNewsMock(playlistId));
+      }
+    };
+
+    fetchNews();
     setSelectedRowKeys([]);
     setNewsType("all");
     setApproval("all");
@@ -88,6 +128,10 @@ function FacilityPlaylistUsedNews({
     setDateRange([null, null]);
     setKeyword("");
     setDeleteModalOpen(false);
+
+    return () => {
+      isMounted = false;
+    };
   }, [playlistId]);
 
   const filteredNews = useMemo(() => {

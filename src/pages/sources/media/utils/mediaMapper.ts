@@ -76,8 +76,13 @@ export const mapMediaApiItemToSourceMediaItem = (
     sourceUrl: item.sourceUrl || undefined,
     duration: formatDuration(item.durationSeconds),
     attachmentOrLink: item.fileName || item.sourceUrl || item.url || "-",
-    approvedBy: status === "approved" ? "Quản trị viên" : "-",
-    sharedArea: "Toàn hệ thống",
+    approvedBy:
+      item.approvedByName ||
+      (status === "approved" ? "Quản trị viên" : "-"),
+    sharedArea:
+      item.sharedFacilityNames && item.sharedFacilityNames.length > 0
+        ? item.sharedFacilityNames.join(", ")
+        : "Chưa chia sẻ",
     rejectionReason: item.rejectionReason || undefined,
     resolutions: [
       { label: "4K", state: "disabled" },

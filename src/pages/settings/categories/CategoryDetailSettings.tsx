@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import type { ColumnsType } from "antd/es/table";
 import { message } from "antd";
@@ -17,8 +17,8 @@ import type {
   CategoryUserFormValues,
 } from "../types/categoryUsers.types";
 
-import { mockCategories } from "../data/categories.mock";
-import { mockCategoryUsers } from "../data/categoryUsers.mock";
+import { mediaCategoryApi } from "../../../api/mediaCategoryApi";
+import { userApi } from "../../../api/userApi";
 
 import "./CategoryDetailSettings.css";
 
@@ -26,16 +26,9 @@ function CategoryDetailSettings() {
   const { id } = useParams<{ id: string }>();
   const { setActions } = useActionPanel();
 
-  const categoryId = Number(id);
-
-  const category = useMemo<Category | undefined>(
-    () => mockCategories.find((item) => item.id === categoryId),
-    [categoryId],
-  );
-
-  const [users, setUsers] = useState<CategoryUser[]>(() =>
-    mockCategoryUsers.map((item) => ({ ...item })),
-  );
+  const [category, setCategory] = useState<Category | null>(null);
+  const [users, setUsers] = useState<CategoryUser[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -47,10 +40,51 @@ function CategoryDetailSettings() {
     setActions([]);
   }, [setActions]);
 
-  const categoryUsers = useMemo(
-    () => users.filter((user) => user.categoryId === categoryId),
-    [users, categoryId],
-  );
+  // Nạp chi tiết lĩnh vực và danh sách người dùng từ API
+  const fetchData = useCallback(async () => {
+    if (!id) return;
+    try {
+      setLoading(true);
+      const [catData, usersRes] = await Promise.all([
+        mediaCategoryApi.getById(id).catch(() => null),
+        userApi.getAll({ Page: 1, PageSize: 100 }).catch(() => ({ items: [] })),
+      ]);
+
+      if (catData) {
+        setCategory({
+          id: catData.id,
+          code: catData.description || catData.categoryName.substring(0, 10).toUpperCase(),
+          name: catData.categoryName,
+          description: catData.description,
+        });
+      }
+
+      const mappedUsers: CategoryUser[] = (usersRes.items || []).map((u, idx) => ({
+        id: idx + 1,
+        rawId: u.id,
+        categoryId: 1, // mapping hiển thị
+        username: u.username,
+        fullName: u.fullName,
+        email: u.email,
+        phone: u.phoneNumber || "",
+        identityNumber: "",
+        role: u.roleName || u.roleCode || "Quản trị viên",
+        organizationId: u.organizationId,
+        facilityId: u.facilityId,
+      }));
+
+      setUsers(mappedUsers);
+    } catch (err: unknown) {
+      console.error("Lỗi khi tải chi tiết lĩnh vực:", err);
+      message.error("Không thể tải thông tin chi tiết lĩnh vực");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const openEditModal = (user: CategoryUser) => {
     setEditingUser(user);
@@ -62,17 +96,36 @@ function CategoryDetailSettings() {
     setEditingUser(null);
   };
 
-  const handleSaveUser = (values: CategoryUserFormValues) => {
+  const handleSaveUser = async (values: CategoryUserFormValues) => {
     if (!editingUser) return;
 
-    setUsers((prev) =>
-      prev.map((user) =>
-        user.id === editingUser.id ? { ...user, ...values } : user,
-      ),
-    );
+    try {
+      const targetUser = users.find((u) => u.id === editingUser.id);
+      const rawUserId = (targetUser as any)?.rawId || String(editingUser.id);
 
-    message.success("Cập nhật tài khoản thành công");
-    closeModal();
+      // Cập nhật người dùng qua userApi
+      await userApi.update(rawUserId, {
+        fullName: values.fullName,
+        email: values.email,
+        phoneNumber: values.phone,
+        organizationId: (targetUser as any)?.organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589",
+        facilityId: (targetUser as any)?.facilityId || "00000000-0000-0000-0000-000000000000",
+        roleId: "00000000-0000-0000-0000-000000000000",
+        isActive: true,
+      });
+
+      setUsers((prev) =>
+        prev.map((user) =>
+          user.id === editingUser.id ? { ...user, ...values } : user,
+        ),
+      );
+
+      message.success("Cập nhật tài khoản quản trị thành công");
+      closeModal();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Cập nhật tài khoản thất bại";
+      message.error(msg);
+    }
   };
 
   const columns = useMemo<ColumnsType<CategoryUser>>(
@@ -98,15 +151,15 @@ function CategoryDetailSettings() {
       {
         title: "Cập nhật",
         key: "actions",
-        width: 160,
+        width: 100,
         align: "center",
         render: (_value, record) => (
           <AppTableActions
             actions={[
               {
                 key: "edit",
-                icon: <SquarePen size={20} />,
-                tooltip: "Cập nhật tài khoản quản trị",
+                icon: <SquarePen size={24} color="#F26D21" />,
+                tooltip: "Chỉnh sửa",
                 onClick: () => openEditModal(record),
               },
             ]}
@@ -117,63 +170,41 @@ function CategoryDetailSettings() {
     [currentPage, pageSize],
   );
 
-  if (!category) {
-    return (
-      <div className="category-detail__not-found">
-        Không tìm thấy thông tin lĩnh vực.
-      </div>
-    );
-  }
-
   return (
     <div className="category-detail">
-      <section className="category-detail__info">
-        <h2 className="category-detail__title">Chi tiết lĩnh vực</h2>
+      <h2 className="category-detail__title">Lĩnh vực: {category?.name || "Chi tiết"}</h2>
 
+      <div className="category-detail__info">
         <div className="category-detail__field">
-          <span className="category-detail__label">Tên lĩnh vực:</span>
-          <span className="category-detail__value">{category.name}</span>
-        </div>
-
-        <div className="category-detail__field">
-          <span className="category-detail__label">Mã lĩnh vực:</span>
-          <span className="category-detail__value">{category.code}</span>
+          <label className="category-detail__label">Mã lĩnh vực</label>
+          <span className="category-detail__value">{category?.code || "--"}</span>
         </div>
 
         <div className="category-detail__field">
-          <span className="category-detail__label">Cập nhật lần cuối:</span>
-          <span className="category-detail__value">25/07/2021 19:00:00</span>
+          <label className="category-detail__label">Tên lĩnh vực</label>
+          <span className="category-detail__value">{category?.name || "--"}</span>
         </div>
+      </div>
 
-        <div className="category-detail__field">
-          <span className="category-detail__label">Mô tả</span>
-          <span className="category-detail__value">Mô tả vai trò 1</span>
-        </div>
-      </section>
+      <div className="category-detail__table">
+        <h3 className="category-detail__table-title">Danh sách tài khoản</h3>
 
-      <section className="category-detail__users">
-        <h2 className="category-detail__title">
-          Chỉnh sửa lĩnh vực người dùng
-        </h2>
-
-        <div className="category-detail__table">
-          <AppTable<CategoryUser>
-            rowKey="id"
-            columns={columns}
-            dataSource={categoryUsers}
-            selectable={false}
-            pagination={{
-              current: currentPage,
-              pageSize,
-              total: categoryUsers.length,
-              onChange: (page, size) => {
-                setCurrentPage(page);
-                setPageSize(size);
-              },
-            }}
-          />
-        </div>
-      </section>
+        <AppTable<CategoryUser>
+          columns={columns}
+          dataSource={users}
+          rowKey="id"
+          loading={loading}
+          pagination={{
+            current: currentPage,
+            pageSize,
+            total: users.length,
+            onChange: (page, size) => {
+              setCurrentPage(page);
+              setPageSize(size);
+            },
+          }}
+        />
+      </div>
 
       <CategoryUserModal
         open={modalOpen}
