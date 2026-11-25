@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox, Empty, Input, message } from "antd";
-import { Image as ImageIcon, Play, Plus, Search, X } from "lucide-react";
+import { Image as ImageIcon, Play, Plus, Search } from "lucide-react";
 
 import AppModal from "../../common/AppModal";
 import AppButton from "../../common/AppButton";

@@ -40,7 +40,7 @@ function FacilitiesPage() {
     error,
   } = useFacilityContext();
   const { setActions } = useActionPanel();
-  const { activeTab, changeTab, resetTab } = useFacilityTabs();
+  const { activeTab, changeTab } = useFacilityTabs();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const facilityIdFromUrl = searchParams.get("facilityId");

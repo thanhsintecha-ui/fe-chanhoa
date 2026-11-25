@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
-import dayjs from "dayjs";
+
 import type { Dayjs } from "dayjs";
 import "./OrganizationPackage.css";
 

@@ -2,7 +2,6 @@ import { useParams } from "react-router-dom";
 
 import { INITIAL_PACKAGE_GROUPS } from "../data/packages.mock";
 import { PACKAGE_STATUS_LABELS } from "../types/package.types";
-import type { PackageStatus } from "../types/package.types";
 
 import "./PackageDetail.css";
 

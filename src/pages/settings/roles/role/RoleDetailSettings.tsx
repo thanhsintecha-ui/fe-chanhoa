@@ -122,16 +122,13 @@ function RoleDetailSettings({ roleId }: RoleDetailSettingsProps) {
       const values = await form.validateFields();
       if (!editingUser || !editingUser.rawId) return;
 
-      const newRoleObj = allRoles.find((r) => r.id === values.roleId);
-
       // Cập nhật người dùng qua userApi
       await userApi.update(editingUser.rawId, {
         fullName: editingUser.fullName,
         email: editingUser.email,
         phoneNumber: editingUser.phone,
         organizationId:
-          editingUser.organizationId ||
-          "94edb2c4-12d3-4ac2-b637-a39a82e0f589",
+          editingUser.organizationId || "94edb2c4-12d3-4ac2-b637-a39a82e0f589",
         facilityId:
           editingUser.facilityId || "00000000-0000-0000-0000-000000000000",
         roleId: values.roleId,
