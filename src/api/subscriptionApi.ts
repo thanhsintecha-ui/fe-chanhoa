@@ -29,13 +29,18 @@ export interface PackageItem {
   status: string;
   isActive: boolean;
 }
-
+export interface OrganizationQuota {
+  maxDevices: number | null;
+  maxStorageGB: number;
+}
 export const subscriptionApi = {
   // Lấy toàn bộ danh sách đăng ký thuê bao
   getSubscriptions: async (): Promise<SubscriptionItem[]> => {
     try {
       const response =
-        await axiosInstance.get<ApiResponse<SubscriptionItem[]>>("/Subscriptions");
+        await axiosInstance.get<ApiResponse<SubscriptionItem[]>>(
+          "/Subscriptions",
+        );
       if (response.data?.success && Array.isArray(response.data.data)) {
         return response.data.data;
       }
@@ -58,6 +63,50 @@ export const subscriptionApi = {
       return [];
     }
   },
+  // Lấy giới hạn thiết bị và dung lượng của tổ chức
+  getOrganizationQuota: async (
+    organizationId?: string,
+  ): Promise<OrganizationQuota> => {
+    const emptyQuota: OrganizationQuota = {
+      maxDevices: null,
+      maxStorageGB: 0,
+    };
+
+    if (!organizationId) return emptyQuota;
+
+    const [subs, pkgs] = await Promise.all([
+      subscriptionApi.getSubscriptions(),
+      subscriptionApi.getPackages(),
+    ]);
+
+    const now = Date.now();
+
+    const orgSub = subs
+      .filter((sub) => {
+        const status = sub.status.trim().toLowerCase();
+
+        return (
+          sub.organizationId === organizationId &&
+          ["còn hạn", "hoạt động", "active"].includes(status) &&
+          new Date(sub.startDate).getTime() <= now &&
+          new Date(sub.endDate).getTime() >= now
+        );
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.startDate).getTime() - new Date(a.startDate).getTime(),
+      )[0];
+
+    if (!orgSub) return emptyQuota;
+
+    const pkg = pkgs.find((item) => item.id === orgSub.packageId);
+
+    return {
+      maxDevices: orgSub.customMaxDevices ?? pkg?.maxDevices ?? null,
+
+      maxStorageGB: orgSub.customStorageGB ?? pkg?.maxStorageGB ?? 0,
+    };
+  },
 
   // Lấy tổng dung lượng được cấp (GB) của tổ chức
   getOrganizationStorageQuota: async (
@@ -70,13 +119,14 @@ export const subscriptionApi = {
         subscriptionApi.getPackages(),
       ]);
 
-      const orgSub = subs.find(
-        (s) =>
-          s.organizationId === organizationId &&
-          (s.status?.toLowerCase().includes("hoạt động") ||
-            s.status?.toLowerCase().includes("còn hạn") ||
-            s.status?.toLowerCase().includes("active")),
-      ) || subs.find((s) => s.organizationId === organizationId);
+      const orgSub =
+        subs.find(
+          (s) =>
+            s.organizationId === organizationId &&
+            (s.status?.toLowerCase().includes("hoạt động") ||
+              s.status?.toLowerCase().includes("còn hạn") ||
+              s.status?.toLowerCase().includes("active")),
+        ) || subs.find((s) => s.organizationId === organizationId);
 
       if (!orgSub) return 0;
 
@@ -89,7 +139,11 @@ export const subscriptionApi = {
 
       if (orgSub.packageId) {
         const pkg = pkgs.find((p) => p.id === orgSub.packageId);
-        if (pkg && typeof pkg.maxStorageGB === "number" && pkg.maxStorageGB > 0) {
+        if (
+          pkg &&
+          typeof pkg.maxStorageGB === "number" &&
+          pkg.maxStorageGB > 0
+        ) {
           return pkg.maxStorageGB;
         }
       }
@@ -102,4 +156,3 @@ export const subscriptionApi = {
 };
 
 export default subscriptionApi;
-

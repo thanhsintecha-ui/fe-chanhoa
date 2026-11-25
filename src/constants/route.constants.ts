@@ -5,6 +5,9 @@ export const ROUTES = {
   RESET_PASSWORD: "/reset-password",
 
   DASHBOARD: "/dashboard",
+  DASHBOARD_FACILITIES: "/dashboard/facilities",
+  DASHBOARD_DEVICES: "/dashboard/devices",
+  DASHBOARD_BROADCASTS: "/dashboard/broadcasts",
 
   PROFILE: "/profile",
   EDIT_PROFILE: "/profile/edit",

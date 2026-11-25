@@ -5,7 +5,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 
-import { divIcon } from "leaflet";
+import { divIcon, latLngBounds } from "leaflet";
 import DashboardDevicePopup from "../DashboardDevicePopup/DashboardDevicePopup";
 
 import type {
@@ -61,6 +61,31 @@ const pinIcons = {
   offline: createPin("offline"),
 };
 
+function FitDeviceBounds({ devices }: { devices: DashboardMapDevice[] }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (devices.length === 0) return;
+
+    if (devices.length === 1) {
+      map.setView([devices[0].lat, devices[0].lng], 15);
+
+      return;
+    }
+
+    const bounds = latLngBounds(
+      devices.map((device): [number, number] => [device.lat, device.lng]),
+    );
+
+    map.fitBounds(bounds, {
+      padding: [40, 40],
+      maxZoom: 15,
+      animate: false,
+    });
+  }, [devices, map]);
+
+  return null;
+}
 function ResizeOnToggle({ expanded }: { expanded: boolean }) {
   const map = useMap();
 
@@ -133,6 +158,8 @@ function DashboardMap({ devices }: DashboardMapProps) {
         />
 
         <ResizeOnToggle expanded={expanded} />
+
+        <FitDeviceBounds devices={validDevices} />
 
         {validDevices.map((device) => (
           <Marker

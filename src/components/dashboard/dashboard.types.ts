@@ -31,5 +31,6 @@ export interface DashboardStatCardProps {
   total?: number;
   unit?: string;
   className?: string;
+  subtitle?: string;
   onClick?: () => void;
 }

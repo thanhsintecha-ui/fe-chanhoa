@@ -15,6 +15,7 @@ import {
 import { ROUTES, SYSTEM_ROUTES } from "../../constants/route.constants";
 import { useFacilityContext } from "../../contexts/FacilityContext";
 import { getBroadcastBreadcrumbs } from "../../config/breadcrumbs/broadcastBreadcrumb";
+import { getDashboardBreadcrumbs } from "../../config/breadcrumbs/dashboardBreadcrumb";
 
 import "../MainLayout.css";
 
@@ -104,11 +105,6 @@ const breadcrumbs: Record<string, BreadcrumbConfig> = {
 };
 
 const systemBreadcrumbs: Record<string, BreadcrumbConfig> = {
-  [SYSTEM_ROUTES.DASHBOARD]: {
-    label: "Tổng quan",
-    icon: <Command className="breadcrumb-icon" />,
-  },
-
   [SYSTEM_ROUTES.ORGANIZATIONS]: {
     label: "Tổ chức",
     icon: <Network className="breadcrumb-icon" />,
@@ -174,14 +170,16 @@ function AppBreadcrumb() {
     return null;
   }
 
-  const broadcastItems = getBroadcastBreadcrumbs(pathname, searchParams);
+  const customItems =
+    getDashboardBreadcrumbs(pathname) ??
+    getBroadcastBreadcrumbs(pathname, searchParams);
 
   const isFacilityTemplateRoute =
     segments[0] === ROUTES.FACILITIES.replace(/^\//, "") &&
     segments[2] === "templates";
 
   const items = segments.flatMap((segment, index) => {
-    if (broadcastItems) {
+    if (customItems) {
       return [];
     }
 
@@ -251,9 +249,9 @@ function AppBreadcrumb() {
     ];
   });
 
-  if (broadcastItems) {
-    broadcastItems.forEach((item, index) => {
-      const isLast = index === broadcastItems.length - 1;
+  if (customItems) {
+    customItems.forEach((item, index) => {
+      const isLast = index === customItems.length - 1;
 
       items.push({
         title: (

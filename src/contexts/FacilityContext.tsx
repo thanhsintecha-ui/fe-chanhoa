@@ -19,10 +19,9 @@ import {
   findFacilityPath,
 } from "../pages/facilities/utils/facility.utils";
 
-// ID tổ chức dùng để kiểm thử, thay bằng Auth khi tích hợp đăng nhập.
-const ORGANIZATION_ID = "94edb2c4-12d3-4ac2-b637-a39a82e0f589";
-
 interface FacilityContextType {
+  organizationId: string | null;
+
   facilities: Facility[];
   setFacilities: React.Dispatch<React.SetStateAction<Facility[]>>;
 
@@ -66,7 +65,6 @@ function buildFacilityTree(items: ApiFacility[]): Facility[] {
 
     const parent = item.parentId ? facilityMap.get(item.parentId) : null;
 
-    // Dữ liệu cha hợp lệ sẽ được đưa vào children.
     if (parent && parent.id !== facility.id) {
       parent.children?.push(facility);
     } else {
@@ -78,6 +76,8 @@ function buildFacilityTree(items: ApiFacility[]): Facility[] {
 }
 
 export function FacilityProvider({ children }: FacilityProviderProps) {
+  const [organizationId, setOrganizationId] = useState<string | null>(null);
+
   const [facilities, setFacilities] = useState<Facility[]>([]);
 
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(
@@ -87,24 +87,24 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Tải lại danh sách cơ sở từ Back-end theo tài khoản đăng nhập
+  // Tải danh sách cơ sở theo tổ chức của tài khoản đăng nhập.
   const refreshFacilities = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // Lấy organizationId từ thông tin tài khoản đăng nhập
-      let orgId = ORGANIZATION_ID;
-      try {
-        const currentUser = await authApi.getMe();
-        if (currentUser?.organizationId) {
-          orgId = currentUser.organizationId;
-        }
-      } catch (authErr) {
-        console.warn(
-          "Chưa lấy được thông tin tài khoản, sử dụng tổ chức mặc định:",
-          authErr,
-        );
+      const currentUser = await authApi.getMe();
+
+      const orgId = currentUser?.organizationId ?? null;
+
+      setOrganizationId(orgId);
+
+      // Tài khoản không thuộc tổ chức không được tự động
+      // sử dụng dữ liệu của tổ chức khác.
+      if (!orgId) {
+        setFacilities([]);
+        setSelectedFacilityId(null);
+        return;
       }
 
       const response = await facilityApi.getByOrganization(orgId);
@@ -135,14 +135,17 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
       const message =
         err instanceof Error ? err.message : "Không thể tải danh sách cơ sở";
 
+      setOrganizationId(null);
+      setFacilities([]);
+      setSelectedFacilityId(null);
       setError(message);
+
       throw err;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Tải dữ liệu khi Provider được khởi tạo.
   useEffect(() => {
     void refreshFacilities().catch(() => {
       // Lỗi đã được lưu trong state error.
@@ -164,6 +167,7 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
   return (
     <FacilityContext.Provider
       value={{
+        organizationId,
         facilities,
         setFacilities,
         selectedFacilityId,
