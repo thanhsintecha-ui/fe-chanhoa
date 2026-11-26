@@ -16,17 +16,22 @@ import FacilityMediaRejectModal from "../../../components/media/MediaRejectModal
 import FacilityMediaPreview from "../../../components/media/MediaPreview/MediaPreview";
 import mediaApi from "../../../api/mediaApi";
 import mediaCategoryApi from "../../../api/mediaCategoryApi";
+import { uploadMediaFile } from "../../../api/mediaUploadApi";
+import { facilityApi } from "../../../api/facilityApi";
+import { isAxiosError } from "axios";
 import { mapMediaToFacilityItem } from "../utils/mediaMapper";
 import type {
   FacilityMediaItem,
   FacilityMediaFormValues,
 } from "../types/facilityMedia.types";
 import type { MediaCategoryApiItem } from "../../../api/mediaCategoryApi";
+import { getMediaReviewError } from "../../../utils/mediaReviewPermission";
 import { useNavigate } from "react-router-dom";
 import {
   MEDIA_SOURCE_TYPE,
   MEDIA_FILE_TYPE,
 } from "../constants/media.constants";
+import { downloadMedia } from "../../../utils/downloadMedia";
 import "./FacilityMedia.css";
 interface FacilityMediaProps {
   facilityId: string;
@@ -89,14 +94,15 @@ function FacilityMedia({
   );
   const [rejecting, setRejecting] = useState(false);
   const navigate = useNavigate();
-  const [previewMedia, setPreviewMedia] = useState<FacilityMediaItem | null>(
-    null,
-  );
+  const [previewMediaId, setPreviewMediaId] = useState<string | null>(null);
+
+  const previewMedia =
+    mediaList.find((media) => media.id === previewMediaId) ?? null;
   const handlePreviewMedia = (media: FacilityMediaItem) => {
-    setPreviewMedia(media);
+    setPreviewMediaId(media.id);
   };
   const handleClosePreview = () => {
-    setPreviewMedia(null);
+    setPreviewMediaId(null);
   };
   // Đặt lại trạng thái khi chuyển cơ sở
   useEffect(() => {
@@ -108,7 +114,7 @@ function FacilityMedia({
     setCurrentPage(1);
     setEditMedia(null);
     setRejectMedia(null);
-    setPreviewMedia(null);
+    setPreviewMediaId(null);
     onSelectionChange([]);
     // Chỉ reset khi facilityId thay đổi
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -219,101 +225,286 @@ function FacilityMedia({
   // Thêm hoặc cập nhật Media
   const handleSaveMedia = async (values: FacilityMediaFormValues) => {
     if (saving) return;
+
     const currentMedia = editMedia;
     const isEdit = currentMedia !== null;
+
     const contentType = isEdit ? currentMedia.contentType : values.contentType;
+
     if (!contentType) {
       message.error("Không xác định được phương thức Media.");
       return;
     }
-    if (contentType === "file") {
-      message.warning("Chức năng tải tệp đang chờ tích hợp API upload.");
+
+    const mediaName = values.title.trim();
+
+    if (!mediaName) {
+      message.error("Vui lòng nhập tên Media.");
       return;
     }
+
     const selectedCategory = mediaCategories.find(
       (item) => item.categoryName === values.category,
     );
+
     if (!selectedCategory) {
       message.error("Không tìm thấy lĩnh vực đã chọn.");
       return;
     }
+
+    // Upload Media từ tệp
+    // Xử lý Media dạng tệp
+    if (contentType === "file") {
+      // Cập nhật thông tin tệp đã tồn tại
+      if (isEdit) {
+        if (currentMedia.status !== "pending") {
+          message.warning("Chỉ có thể chỉnh sửa Media đang chờ duyệt.");
+          return;
+        }
+
+        if (currentMedia.sourceType !== MEDIA_SOURCE_TYPE.FILE) {
+          message.error("Phương thức nguồn Media không hợp lệ.");
+          return;
+        }
+
+        const fileType = currentMedia.fileType;
+
+        if (
+          !fileType ||
+          !["image", "audio", "video"].includes(fileType.trim().toLowerCase())
+        ) {
+          message.error("Không xác định được loại tệp Media.");
+          return;
+        }
+
+        if (!currentMedia.facilityId) {
+          message.error("Không xác định được cơ sở của Media.");
+          return;
+        }
+
+        setSaving(true);
+
+        try {
+          await mediaApi.update(currentMedia.id, {
+            mediaName,
+            fileType,
+            sourceType: MEDIA_SOURCE_TYPE.FILE,
+            facilityId: currentMedia.facilityId,
+            categoryId: selectedCategory.id,
+            sourceUrl: null,
+            url: null,
+            frequencyHz: null,
+          });
+
+          message.success("Cập nhật Media thành công!");
+
+          setEditMedia(null);
+          setCurrentPage(1);
+          setReloadKey((key) => key + 1);
+        } catch (error) {
+          console.error("Lỗi cập nhật Media:", error);
+
+          const errorMessage = isAxiosError(error)
+            ? (error.response?.data?.detail ??
+              error.response?.data?.message ??
+              "Không thể cập nhật Media.")
+            : error instanceof Error
+              ? error.message
+              : "Có lỗi xảy ra khi cập nhật Media.";
+
+          message.error(errorMessage);
+        } finally {
+          setSaving(false);
+        }
+
+        return;
+      }
+
+      // Thêm mới Media bằng upload tệp
+      if (!values.file) {
+        message.error("Vui lòng chọn tệp Media.");
+        return;
+      }
+
+      if (!facilityId) {
+        message.error("Không xác định được cơ sở của Media.");
+        return;
+      }
+
+      const uploadMessageKey = `media-upload-${facilityId}`;
+
+      setSaving(true);
+
+      message.loading({
+        key: uploadMessageKey,
+        content: "Đang chuẩn bị tải tệp...",
+        duration: 0,
+      });
+
+      try {
+        // Lấy thông tin tổ chức của cơ sở
+        const facilityResult = await facilityApi.getById(facilityId);
+
+        if (!facilityResult.success || !facilityResult.data?.organizationId) {
+          throw new Error("Không xác định được tổ chức của cơ sở.");
+        }
+
+        const organizationId = facilityResult.data.organizationId;
+
+        // Khởi tạo, gửi chunk và hoàn tất upload
+        await uploadMediaFile({
+          file: values.file,
+          mediaName,
+          organizationId,
+          facilityId,
+          categoryId: selectedCategory.id,
+
+          onProgress: (progress) => {
+            message.loading({
+              key: uploadMessageKey,
+              content:
+                progress >= 99
+                  ? "Đang hoàn tất xử lý tệp..."
+                  : `Đang tải tệp: ${Math.floor(progress)}%`,
+              duration: 0,
+            });
+          },
+        });
+
+        message.success({
+          key: uploadMessageKey,
+          content: "Thêm Media thành công!",
+          duration: 3,
+        });
+
+        onCloseCreate();
+        setCurrentPage(1);
+        setReloadKey((key) => key + 1);
+      } catch (error) {
+        console.error("Lỗi upload Media:", error);
+
+        const errorMessage = isAxiosError(error)
+          ? (error.response?.data?.detail ??
+            error.response?.data?.message ??
+            "Không thể tải tệp Media lên Backend.")
+          : error instanceof Error
+            ? error.message
+            : "Có lỗi xảy ra khi tải tệp Media.";
+
+        message.error({
+          key: uploadMessageKey,
+          content: errorMessage,
+          duration: 5,
+        });
+      } finally {
+        setSaving(false);
+      }
+
+      return;
+    }
+
+    // Xử lý Media từ URL, phát trực tiếp và tần số
     const contentValue = values.contentValue?.trim() ?? "";
+
     if (!contentValue) {
       message.error("Vui lòng nhập nội dung Media.");
       return;
     }
+
     let fileType: string;
     let sourceType: number;
+
     const sourceData: {
       sourceUrl?: string;
       url?: string;
       frequencyHz?: number;
     } = {};
+
     switch (contentType) {
       case "url": {
         fileType = isEdit
           ? (currentMedia.fileType ?? values.fileType ?? "")
           : (values.fileType ?? "");
+
         if (!["Image", "Audio", "Video"].includes(fileType)) {
           message.error("Vui lòng chọn loại Media hợp lệ.");
           return;
         }
+
         sourceType = MEDIA_SOURCE_TYPE.URL_DOWNLOAD;
         sourceData.sourceUrl = contentValue;
+
         break;
       }
+
       case "live": {
         fileType = MEDIA_FILE_TYPE.LIVE_STREAM;
         sourceType = MEDIA_SOURCE_TYPE.STREAM_URL;
         sourceData.url = contentValue;
+
         break;
       }
+
       case "frequency": {
         const frequency = Number(contentValue);
+
         if (!Number.isFinite(frequency) || frequency <= 0) {
           message.error("Tần số phải lớn hơn 0.");
           return;
         }
+
         fileType = MEDIA_FILE_TYPE.FREQUENCY;
         sourceType = MEDIA_SOURCE_TYPE.FREQUENCY_CHANNEL;
         sourceData.frequencyHz = frequency;
+
         break;
       }
+
       default:
         message.error("Phương thức Media không hợp lệ.");
         return;
     }
+
+    // Không thay đổi phương thức nguồn khi cập nhật
     if (isEdit && currentMedia.sourceType !== sourceType) {
       message.error("Không được thay đổi phương thức nguồn Media.");
       return;
     }
+
     const payload = {
-      mediaName: values.title.trim(),
+      mediaName,
       fileType,
       sourceType,
       facilityId: isEdit ? currentMedia.facilityId : facilityId,
       categoryId: selectedCategory.id,
       ...sourceData,
     };
+
     if (!payload.facilityId) {
       message.error("Không xác định được cơ sở của Media.");
       return;
     }
+
     setSaving(true);
+
     try {
       if (isEdit) {
         await mediaApi.update(currentMedia.id, payload);
+
         message.success("Cập nhật Media thành công!");
         setEditMedia(null);
       } else {
         await mediaApi.create(payload);
+
         message.success("Thêm Media thành công!");
         onCloseCreate();
       }
+
       setCurrentPage(1);
       setReloadKey((key) => key + 1);
     } catch (error) {
       console.error("Lỗi khi lưu Media:", error);
+
       message.error(
         isEdit
           ? "Không thể cập nhật Media. Vui lòng kiểm tra dữ liệu hoặc quyền truy cập."
@@ -335,37 +526,56 @@ function FacilityMedia({
     if (approveRequestId <= 0 || approving) {
       return;
     }
+
     const selectedMedia = mediaList.filter((media) =>
       selectedIds.includes(media.id),
     );
+
     if (selectedMedia.length === 0) {
       message.warning("Vui lòng chọn Media cần duyệt.");
       return;
     }
-    const pendingMedia = selectedMedia.filter(
-      (media) => media.status === "pending",
-    );
-    if (pendingMedia.length === 0) {
-      message.warning("Không có Media đang chờ duyệt.");
+
+    const reviewResults = selectedMedia.map((media) => ({
+      media,
+      error: getMediaReviewError(media),
+    }));
+
+    const invalidMedia = reviewResults.filter((item) => item.error !== null);
+
+    if (invalidMedia.length > 0) {
+      message.warning(
+        `${invalidMedia.length} Media không đủ điều kiện duyệt. ${invalidMedia[0].error}`,
+      );
       return;
     }
+
+    const pendingMedia = reviewResults.map((item) => item.media);
+
     const approveSelectedMedia = async () => {
       setApproving(true);
+
       try {
         const results = await Promise.allSettled(
           pendingMedia.map((media) => mediaApi.approve(media.id)),
         );
+
         const successIds = pendingMedia
           .filter((_, index) => results[index].status === "fulfilled")
           .map((media) => media.id);
+
         const failedCount = results.length - successIds.length;
+
         if (successIds.length > 0) {
           message.success(`Đã duyệt thành công ${successIds.length} Media.`);
+
           onSelectionChange(
             selectedIds.filter((id) => !successIds.includes(id)),
           );
+
           setReloadKey((key) => key + 1);
         }
+
         if (failedCount > 0) {
           message.error(
             `Không thể duyệt ${failedCount} Media. Vui lòng kiểm tra quyền truy cập hoặc trạng thái Media.`,
@@ -373,15 +583,19 @@ function FacilityMedia({
         }
       } catch (error) {
         console.error("Lỗi duyệt Media:", error);
+
         message.error("Có lỗi xảy ra khi duyệt Media.");
       } finally {
         setApproving(false);
       }
     };
+
     void approveSelectedMedia();
+
     // Chỉ xử lý khi có yêu cầu mới từ component cha
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [approveRequestId]);
+
   // Xem chi tiết Media
   const handleViewMedia = (media: FacilityMediaItem) => {
     navigate(
@@ -401,52 +615,109 @@ function FacilityMedia({
     onShare?.(media);
   };
   // Tải xuống Media
-  const handleDownloadMedia = (media: FacilityMediaItem) => {
-    if (media.contentType === "frequency") {
-      message.warning("Media tần số không có file để tải xuống.");
-      return;
+
+  const handleDownloadMedia = async (media: FacilityMediaItem) => {
+    const messageKey = `download-media-${media.id}`;
+
+    try {
+      if (media.sourceType === 0) {
+        message.loading({
+          content: "Đang tải tệp Media...",
+          key: messageKey,
+          duration: 0,
+        });
+      }
+
+      await downloadMedia({
+        id: media.id,
+        name: media.title,
+        fileName: media.fileName,
+        sourceType: media.sourceType,
+        sourceUrl: media.sourceUrl,
+        url: media.url,
+      });
+
+      if (media.sourceType === 0) {
+        message.success({
+          content: "Đã chuyển tệp Media đến trình duyệt.",
+          key: messageKey,
+          duration: 3,
+        });
+      }
+    } catch (error) {
+      console.error("Lỗi tải Media:", error);
+
+      message.error({
+        content:
+          error instanceof Error ? error.message : "Không thể tải xuống Media.",
+        key: messageKey,
+        duration: 3,
+      });
     }
-    if (!media.url) {
-      message.warning("Media chưa có đường dẫn tải xuống.");
-      return;
-    }
-    const link = document.createElement("a");
-    link.href = media.url;
-    link.download = media.fileName ?? media.title;
-    link.rel = "noopener noreferrer";
-    link.target = "_blank";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
   };
+
   // Mở popup từ chối duyệt
   const handleRejectMedia = (media: FacilityMediaItem) => {
-    if (media.status !== "pending") {
-      message.warning("Chỉ có thể từ chối Media đang chờ duyệt.");
+    const reviewError = getMediaReviewError(media);
+
+    if (reviewError) {
+      message.warning(reviewError);
       return;
     }
+
     setRejectMedia(media);
   };
+
   // Xác nhận từ chối duyệt
   const handleConfirmRejectMedia = async (reason: string) => {
     if (!rejectMedia || rejecting) return;
+
+    const reviewError = getMediaReviewError(rejectMedia);
+
+    if (reviewError) {
+      message.warning(reviewError);
+      return;
+    }
+
+    const trimmedReason = reason.trim();
+
+    if (!trimmedReason) {
+      message.warning("Vui lòng nhập lý do từ chối.");
+      return;
+    }
+
+    if (trimmedReason.length > 510) {
+      message.warning("Lý do từ chối không được vượt quá 510 ký tự.");
+      return;
+    }
+
     const mediaId = rejectMedia.id;
+
     setRejecting(true);
+
     try {
       await mediaApi.reject(mediaId, {
-        rejectionReason: reason,
+        rejectionReason: trimmedReason,
       });
+
       message.success("Từ chối duyệt Media thành công!");
+
       onSelectionChange(selectedIds.filter((id) => id !== mediaId));
+
       setRejectMedia(null);
       setReloadKey((key) => key + 1);
     } catch (error) {
       console.error("Lỗi từ chối duyệt Media:", error);
-      message.error(
-        error instanceof Error
+
+      const errorMessage = isAxiosError(error)
+        ? (error.response?.data?.detail ??
+          error.response?.data?.message ??
+          "Không thể từ chối duyệt Media.")
+        : error instanceof Error
           ? error.message
-          : "Không thể từ chối duyệt Media.",
-      );
+          : "Không thể từ chối duyệt Media.";
+
+      message.error(errorMessage);
     } finally {
       setRejecting(false);
     }

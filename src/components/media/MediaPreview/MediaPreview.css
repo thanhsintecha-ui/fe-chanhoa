@@ -290,6 +290,32 @@
 .media-preview__link {
   word-break: break-word;
 }
+/* HLS Player */
+.media-preview__thumbnail .app-hls-player {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.media-preview__thumbnail .app-hls-player--video {
+  aspect-ratio: auto;
+}
+
+.media-preview__thumbnail .app-hls-player__video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.media-preview__thumbnail .app-hls-player__audio {
+  width: 100%;
+}
+
+.media-preview__thumbnail .app-hls-player__loading,
+.media-preview__thumbnail .app-hls-player__error {
+  font-size: 12px;
+  line-height: 18px;
+}
 
 @media (max-width: 1200px) {
   .media-preview {

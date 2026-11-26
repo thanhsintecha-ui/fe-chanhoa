@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import type { Key } from "react";
 import type { TableColumnsType } from "antd";
+
 import { Form, Input, Radio, message } from "antd";
+
 import { ChevronDown, ChevronUp, Minus, Play, Plus } from "lucide-react";
 
 import AppButton from "../../common/AppButton";
 import AppSelect from "../../common/AppSelect";
 import AppTable from "../../common/AppTable";
+
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
 
 import "./PlaylistForm.css";
 
 export type PlaylistFormMode = "create" | "edit";
+
 export type PlaylistPlayMode = "random" | "sequential";
+
 export type PlaylistSourceType = "media" | "template";
 
 export interface PlaylistFormSource {
@@ -37,17 +43,28 @@ export interface PlaylistFormData {
 export interface PlaylistFormProps {
   mode: PlaylistFormMode;
   initialData?: PlaylistFormData;
+
   categoryOptions: {
     label: string;
     value: string;
   }[];
+
+  saving?: boolean;
+  categorySupported?: boolean;
+
   onSave: (data: PlaylistFormData) => void | Promise<void>;
+
   onCancel: () => void;
+
   onOpenSourcePicker: (
     selectedSources: PlaylistFormSource[],
     onConfirm: (sources: PlaylistFormSource[]) => void,
   ) => void;
+
+  onPreviewSource?: (source: PlaylistFormSource) => void;
 }
+
+const MAX_INTEGER = 2147483647;
 
 const DEFAULT_DATA: PlaylistFormData = {
   name: "",
@@ -59,39 +76,48 @@ const DEFAULT_DATA: PlaylistFormData = {
 };
 
 function durationToSeconds(value: string): number {
-  const parts = value.split(":").map(Number);
+  const match = /^(\d{1,3}):([0-5]\d):([0-5]\d)$/.exec(value.trim());
 
-  if (
-    parts.length !== 3 ||
-    parts.some((part) => !Number.isInteger(part) || part < 0) ||
-    parts[1] >= 60 ||
-    parts[2] >= 60
-  ) {
+  if (!match) {
     return 0;
   }
 
-  return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+
+  return hours * 3600 + minutes * 60 + seconds;
 }
 
 function secondsToDuration(value: number): string {
-  const hours = Math.floor(value / 3600);
-  const minutes = Math.floor((value % 3600) / 60);
-  const seconds = value % 60;
+  const safeValue = Math.max(0, Math.floor(value));
+
+  const hours = Math.floor(safeValue / 3600);
+  const minutes = Math.floor((safeValue % 3600) / 60);
+  const seconds = safeValue % 60;
 
   return [hours, minutes, seconds]
     .map((part) => String(part).padStart(2, "0"))
     .join(":");
 }
 
+function isValidDuration(value: string): boolean {
+  return /^(\d{1,3}):([0-5]\d):([0-5]\d)$/.test(value.trim());
+}
+
 function PlaylistForm({
   mode,
   initialData,
   categoryOptions,
+  saving: externalSaving = false,
+  categorySupported = true,
   onSave,
   onCancel,
   onOpenSourcePicker,
+  onPreviewSource,
 }: PlaylistFormProps) {
   const { setActions } = useActionPanel();
+
   const [form] = Form.useForm();
 
   const [sources, setSources] = useState<PlaylistFormSource[]>(
@@ -99,56 +125,93 @@ function PlaylistForm({
   );
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
-  const [saving, setSaving] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+
+  const submittingRef = useRef(false);
+  const mountedRef = useRef(false);
 
   const addSourcesRef = useRef<() => void>(() => {});
   const removeSourcesRef = useRef<() => void>(() => {});
 
-  const calculatedDuration = useMemo(() => {
-    const totalSeconds = sources.reduce(
+  const isSaving = submitting || externalSaving;
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Tính tổng thời lượng từ các nguồn phát hiện tại.
+
+  const totalSeconds = useMemo(() => {
+    return sources.reduce(
       (total, source) => total + durationToSeconds(source.duration),
       0,
     );
-
-    return secondsToDuration(totalSeconds);
   }, [sources]);
 
   const totalDuration = useMemo(() => {
-    const hasRealDuration = sources.some(
-      (source) => durationToSeconds(source.duration) > 0,
-    );
+    return secondsToDuration(totalSeconds);
+  }, [totalSeconds]);
 
-    if (!hasRealDuration && mode === "edit") {
-      return initialData?.duration ?? "00:00:00";
-    }
-
-    return calculatedDuration;
-  }, [sources, mode, initialData?.duration, calculatedDuration]);
+  // Khởi tạo dữ liệu thêm mới hoặc cập nhật.
 
   useEffect(() => {
     const data = initialData ?? DEFAULT_DATA;
 
     form.setFieldsValue({
       name: data.name,
-      category: data.category,
+      category: categorySupported ? data.category : undefined,
       playMode: data.playMode,
       description: data.description,
     });
 
-    setSources(data.sources);
+    setSources(data.sources.map((source) => ({ ...source })));
+
     setSelectedRowKeys([]);
-  }, [initialData, form]);
+  }, [initialData, form, categorySupported, mode]);
+
+  // Mở modal chọn nguồn phát.
 
   const handleAddSources = useCallback(() => {
+    if (isSaving || submittingRef.current) {
+      return;
+    }
+
     onOpenSourcePicker(sources, (newSources) => {
-      setSources(newSources);
+      if (!mountedRef.current || submittingRef.current) {
+        return;
+      }
+
+      setSources(newSources.map((source) => ({ ...source })));
+
       setSelectedRowKeys([]);
     });
-  }, [onOpenSourcePicker, sources]);
+  }, [isSaving, onOpenSourcePicker, sources]);
+  const handleDurationChange = (id: string, duration: string) => {
+    if (isSaving || submittingRef.current) {
+      return;
+    }
 
+    setSources((previous) =>
+      previous.map((source) =>
+        source.id === id ? { ...source, duration } : source,
+      ),
+    );
+  };
+
+  // Gỡ các nguồn phát đang được chọn.
   const handleRemoveSources = useCallback(() => {
+    if (isSaving || submittingRef.current) {
+      return;
+    }
+
     if (selectedRowKeys.length === 0) {
       message.warning("Vui lòng chọn nguồn phát cần xóa");
+
       return;
     }
 
@@ -159,10 +222,12 @@ function PlaylistForm({
     );
 
     setSelectedRowKeys([]);
-  }, [selectedRowKeys]);
+  }, [isSaving, selectedRowKeys]);
 
   addSourcesRef.current = handleAddSources;
   removeSourcesRef.current = handleRemoveSources;
+
+  // Cấu hình ActionPanel.
 
   useEffect(() => {
     setActions([
@@ -185,11 +250,22 @@ function PlaylistForm({
     };
   }, [setActions]);
 
+  // Thay đổi thứ tự phát.
+
   const handleMoveSource = (index: number, direction: -1 | 1) => {
+    if (isSaving || submittingRef.current) {
+      return;
+    }
+
     setSources((previous) => {
       const nextIndex = index + direction;
 
-      if (nextIndex < 0 || nextIndex >= previous.length) {
+      if (
+        index < 0 ||
+        index >= previous.length ||
+        nextIndex < 0 ||
+        nextIndex >= previous.length
+      ) {
         return previous;
       }
 
@@ -204,40 +280,138 @@ function PlaylistForm({
     });
   };
 
+  // Nghe thử nguồn phát.
+
   const handlePreview = (source: PlaylistFormSource) => {
-    message.info(`Chưa có dữ liệu phát thử cho nguồn: ${source.name}`);
+    if (isSaving || submittingRef.current) {
+      return;
+    }
+
+    if (onPreviewSource) {
+      onPreviewSource(source);
+      return;
+    }
+
+    message.info("Chức năng nghe thử nguồn phát chưa được tích hợp.");
   };
 
+  // Hủy thêm mới hoặc cập nhật.
+
+  const handleCancel = () => {
+    if (isSaving || submittingRef.current) {
+      return;
+    }
+
+    onCancel();
+  };
+
+  // Kiểm tra và lưu danh sách phát.
+
   const handleSubmit = async () => {
-    if (saving) return;
+    if (isSaving || submittingRef.current) {
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
 
     try {
       const values = await form.validateFields();
 
       if (sources.length === 0) {
         message.warning("Vui lòng thêm ít nhất một nguồn phát");
+
+        return;
+      }
+
+      const name = String(values.name ?? "").trim();
+
+      const description = String(values.description ?? "").trim();
+
+      if (!name || name.length > 255) {
+        message.warning("Tên danh sách phát không hợp lệ.");
+
+        return;
+      }
+
+      if (description.length > 1000) {
+        message.warning("Mô tả không được vượt quá 1000 ký tự.");
+
+        return;
+      }
+
+      if (values.playMode !== "random" && values.playMode !== "sequential") {
+        message.warning("Vui lòng chọn chế độ phát hợp lệ.");
+
+        return;
+      }
+
+      const seenSources = new Set<string>();
+
+      for (const source of sources) {
+        if (!source.sourceId?.trim()) {
+          message.warning("Danh sách chứa nguồn phát không hợp lệ.");
+
+          return;
+        }
+
+        const sourceKey =
+          `${source.sourceType}:${source.sourceId}`.toLowerCase();
+
+        if (seenSources.has(sourceKey)) {
+          message.warning(`Nguồn "${source.name}" đang bị trùng lặp.`);
+
+          return;
+        }
+
+        seenSources.add(sourceKey);
+
+        if (!isValidDuration(source.duration)) {
+          message.warning(`Thời lượng của "${source.name}" không hợp lệ.`);
+
+          return;
+        }
+      }
+
+      if (
+        !Number.isSafeInteger(totalSeconds) ||
+        totalSeconds < 0 ||
+        totalSeconds > MAX_INTEGER
+      ) {
+        message.warning("Tổng thời lượng danh sách phát không hợp lệ.");
+
         return;
       }
 
       const data: PlaylistFormData = {
-        name: values.name.trim(),
-        category: values.category,
+        name,
+
+        category: categorySupported ? values.category : "",
+
         playMode: values.playMode,
-        description: values.description ?? "",
+        description,
         duration: totalDuration,
-        sources,
+
+        sources: sources.map((source) => ({
+          ...source,
+        })),
       };
 
-      setSaving(true);
       await onSave(data);
     } catch (error) {
       if (error && typeof error === "object" && "errorFields" in error) {
         return;
       }
 
-      message.error("Không thể lưu danh sách phát");
+      message.error(
+        error instanceof Error ? error.message : "Không thể lưu danh sách phát",
+      );
     } finally {
-      setSaving(false);
+      submittingRef.current = false;
+
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -260,12 +434,26 @@ function PlaylistForm({
       dataIndex: "duration",
       key: "duration",
       width: 150,
+      render: (_, record) => (
+        <Input
+          className="playlist-form__duration-input"
+          value={record.duration}
+          placeholder="00:00:00"
+          maxLength={9}
+          disabled={isSaving}
+          status={isValidDuration(record.duration) ? undefined : "error"}
+          onChange={(event) =>
+            handleDurationChange(record.id, event.target.value)
+          }
+        />
+      ),
     },
     {
       title: "Nguồn thông tin",
       dataIndex: "sourceType",
       key: "sourceType",
       width: 160,
+
       render: (value: PlaylistSourceType) =>
         value === "media" ? "Media" : "Bản mẫu",
     },
@@ -274,11 +462,14 @@ function PlaylistForm({
       key: "actions",
       width: 140,
       align: "center",
+
       render: (_, record, index) => (
         <div className="playlist-form__row-actions">
           <button
             type="button"
             title="Nghe thử"
+            aria-label="Nghe thử"
+            disabled={isSaving}
             onClick={() => handlePreview(record)}>
             <Play size={18} />
           </button>
@@ -286,7 +477,8 @@ function PlaylistForm({
           <button
             type="button"
             title="Di chuyển lên"
-            disabled={index === 0}
+            aria-label="Di chuyển lên"
+            disabled={isSaving || index === 0}
             onClick={() => handleMoveSource(index, -1)}>
             <ChevronUp size={18} />
           </button>
@@ -294,7 +486,8 @@ function PlaylistForm({
           <button
             type="button"
             title="Di chuyển xuống"
-            disabled={index === sources.length - 1}
+            aria-label="Di chuyển xuống"
+            disabled={isSaving || index === sources.length - 1}
             onClick={() => handleMoveSource(index, 1)}>
             <ChevronDown size={18} />
           </button>
@@ -317,7 +510,8 @@ function PlaylistForm({
             form={form}
             layout="vertical"
             initialValues={initialData ?? DEFAULT_DATA}
-            requiredMark>
+            requiredMark
+            disabled={isSaving}>
             <Form.Item
               label="Tên danh sách phát"
               name="name"
@@ -327,29 +521,52 @@ function PlaylistForm({
                   whitespace: true,
                   message: "Vui lòng nhập tên danh sách phát",
                 },
+                {
+                  max: 255,
+                  message: "Tên danh sách phát không vượt quá 255 ký tự",
+                },
               ]}>
-              <Input placeholder="Nhập tên danh sách phát" />
+              <Input
+                maxLength={255}
+                placeholder="Nhập tên danh sách phát"
+                disabled={isSaving}
+              />
             </Form.Item>
 
             <Form.Item
               label="Lĩnh vực"
               name="category"
-              rules={[
-                {
-                  required: true,
-                  message: "Vui lòng chọn lĩnh vực",
-                },
-              ]}>
+              rules={
+                categorySupported
+                  ? [
+                      {
+                        required: true,
+                        message: "Vui lòng chọn lĩnh vực",
+                      },
+                    ]
+                  : []
+              }>
               <AppSelect
                 width="100%"
                 options={categoryOptions}
-                placeholder="Chọn lĩnh vực"
+                placeholder={
+                  categorySupported ? "Chọn lĩnh vực" : "Chưa hỗ trợ"
+                }
+                disabled={isSaving || !categorySupported}
               />
             </Form.Item>
 
-            <Form.Item name="playMode">
-              <Radio.Group>
+            <Form.Item
+              name="playMode"
+              rules={[
+                {
+                  required: true,
+                  message: "Vui lòng chọn chế độ phát",
+                },
+              ]}>
+              <Radio.Group disabled={isSaving}>
                 <Radio value="random">Phát ngẫu nhiên</Radio>
+
                 <Radio value="sequential">Phát theo thứ tự</Radio>
               </Radio.Group>
             </Form.Item>
@@ -358,8 +575,21 @@ function PlaylistForm({
               <Input value={totalDuration} disabled />
             </Form.Item>
 
-            <Form.Item label="Mô tả" name="description">
-              <Input.TextArea rows={4} placeholder="Nhập mô tả" />
+            <Form.Item
+              label="Mô tả"
+              name="description"
+              rules={[
+                {
+                  max: 1000,
+                  message: "Mô tả không vượt quá 1000 ký tự",
+                },
+              ]}>
+              <Input.TextArea
+                rows={4}
+                maxLength={1000}
+                placeholder="Nhập mô tả"
+                disabled={isSaving}
+              />
             </Form.Item>
           </Form>
 
@@ -379,7 +609,16 @@ function PlaylistForm({
             selectedLabel="nguồn thông tin"
             rowSelection={{
               selectedRowKeys,
-              onChange: (keys) => setSelectedRowKeys([...keys]),
+
+              onChange: (keys) => {
+                if (!isSaving) {
+                  setSelectedRowKeys([...keys]);
+                }
+              },
+
+              getCheckboxProps: () => ({
+                disabled: isSaving,
+              }),
             }}
             pagination={false}
             scroll={{ x: 850 }}
@@ -388,11 +627,14 @@ function PlaylistForm({
       </div>
 
       <div className="playlist-form__footer">
-        <AppButton variant="outline" onClick={onCancel}>
+        <AppButton variant="outline" disabled={isSaving} onClick={handleCancel}>
           Hủy
         </AppButton>
 
-        <AppButton onClick={handleSubmit} loading={saving}>
+        <AppButton
+          onClick={handleSubmit}
+          loading={isSaving}
+          disabled={isSaving}>
           Lưu
         </AppButton>
       </div>

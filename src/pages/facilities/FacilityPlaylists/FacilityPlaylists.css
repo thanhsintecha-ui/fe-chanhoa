@@ -1,24 +1,25 @@
 .facility-playlists {
+  box-sizing: border-box;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   width: 100%;
-  min-width: 0;
   height: 100%;
+  min-width: 0;
   min-height: 0;
-  box-sizing: border-box;
 }
 
 .facility-playlists__panel {
+  box-sizing: border-box;
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  min-height: 600px;
+  min-height: 0;
   padding: 10px 20px;
   background: #ffffff;
   border-radius: 12px;
-  box-sizing: border-box;
 }
 
 .facility-playlists__title {
@@ -30,6 +31,8 @@
   line-height: 28px;
 }
 
+/* Bộ lọc */
+
 .facility-playlists__filters {
   flex-shrink: 0;
   width: 100%;
@@ -37,42 +40,100 @@
   margin-bottom: 12px;
 }
 
+.facility-playlists__filters .app-filter__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  width: 100%;
+  min-width: 0;
+}
+
+.facility-playlists__filters .app-filter__field {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .facility-playlists__filters .ant-form-item {
   margin-bottom: 0;
 }
 
-.facility-playlists__search {
+.facility-playlists__filters .ant-form-item-label {
+  padding-bottom: 6px;
+}
+
+.facility-playlists__filters .ant-form-item-label > label {
+  height: 20px;
+  color: #4d4d4d;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Select */
+
+.facility-playlists__filters .app-select.ant-select {
+  width: 100%;
+  height: 40px;
+}
+
+.facility-playlists__filters
+  .app-select.ant-select-single
+  .ant-select-selector {
+  height: 40px !important;
+}
+
+/* Tìm kiếm */
+
+.facility-playlists__filters .facility-playlists__search {
   margin-left: auto;
 }
 
 .facility-playlists__search .ant-input-affix-wrapper {
+  box-sizing: border-box;
+  width: 100%;
   height: 40px;
+  border: 1px solid #c2c2c2;
   border-radius: 6px;
+  box-shadow: none;
+}
+
+.facility-playlists__search .ant-input-affix-wrapper:hover,
+.facility-playlists__search .ant-input-affix-wrapper-focused {
+  border-color: var(--color-primary);
+  box-shadow: none;
+}
+
+.facility-playlists__search .ant-input {
+  min-width: 0;
+  font-size: 14px;
 }
 
 .facility-playlists__search .ant-input-suffix {
   color: var(--color-primary);
 }
 
-/* Bảng chiếm toàn bộ chiều cao còn lại */
+/* Bảng chiếm chiều cao còn lại */
+
 .facility-playlists__panel > .ant-table-wrapper,
 .facility-playlists__panel > .app-table {
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
 
-/* Đẩy phân trang xuống cuối */
+/* Phân trang */
+
 .facility-playlists__panel .ant-pagination,
 .facility-playlists__panel .app-pagination {
   margin-top: auto;
 }
 
 /* Responsive */
+
 @media (max-width: 1200px) {
-  .facility-playlists__search {
+  .facility-playlists__filters .facility-playlists__search {
     margin-left: 0;
   }
 }

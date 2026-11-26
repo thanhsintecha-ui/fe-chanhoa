@@ -9,20 +9,39 @@ export interface MediaApiItem {
   sourceType: number;
   fileSize: number;
   durationSeconds: number | null;
+
+  // HLS
+  hlsProcessingStatus?: string | null;
+  hlsPlaybackUrl?: string | null;
+
+  // Phê duyệt
   approvalStatus: string;
   rejectionReason: string | null;
+  approvedBy?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  rejectedBy?: string | null;
+  rejectedByName?: string | null;
+  rejectedAt?: string | null;
+
+  // Nguồn Media
   url: string | null;
   sourceUrl: string | null;
   frequencyHz: number | null;
+
+  // Phạm vi quản lý
   categoryId: string | null;
   organizationId: string | null;
   facilityId: string | null;
+
+  // Thông tin người tạo
   createdBy: string | null;
   createdByName?: string | null;
-  approvedByName?: string | null;
-  sharedFacilityNames?: string[];
   createdAt: string;
   updatedAt: string | null;
+
+  // Chia sẻ
+  sharedFacilityNames?: string[] | null;
 }
 export interface CreateMediaRequest {
   mediaName: string;
@@ -73,6 +92,18 @@ const mediaApi = {
     );
 
     return checkResult(response.data);
+  },
+  getStream: async (id: string, signal?: AbortSignal): Promise<Blob> => {
+    const response = await axiosInstance.get<Blob>(
+      `/media/${encodeURIComponent(id)}/stream`,
+      {
+        responseType: "blob",
+        timeout: 120000,
+        signal,
+      },
+    );
+
+    return response.data;
   },
   create: async (data: CreateMediaRequest): Promise<MediaApiItem> => {
     const response = await axiosInstance.post<ApiResponse<MediaApiItem>>(

@@ -204,6 +204,9 @@
   background: rgb(0 0 0 / 50%);
   color: #fff;
   pointer-events: none;
+  border: none;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .playlist-source-picker .playlist-source-card__body {
@@ -390,5 +393,84 @@
 
   .playlist-source-picker__footer {
     gap: 12px;
+  }
+}
+/* Giới hạn kích thước nội dung */
+
+.playlist-source-picker,
+.playlist-source-picker__content,
+.playlist-source-picker__left,
+.playlist-source-picker__right,
+.playlist-source-picker__cards,
+.playlist-source-picker__table {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.playlist-source-picker__field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.playlist-source-picker__cards {
+  scrollbar-gutter: stable;
+}
+
+.playlist-source-picker__table {
+  overflow-x: auto;
+}
+
+.playlist-source-picker__table-head,
+.playlist-source-picker__table-body {
+  min-width: 340px;
+}
+
+.playlist-source-picker__table-body {
+  scrollbar-gutter: stable;
+}
+
+.playlist-source-picker__duration.ant-input {
+  min-width: 0;
+}
+
+.playlist-source-picker__footer {
+  flex-wrap: wrap;
+}
+
+.playlist-source-card__placeholder {
+  min-width: 0;
+  min-height: 0;
+}
+
+.playlist-source-picker__search.ant-input-affix-wrapper {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  .playlist-source-picker-modal .ant-modal-content {
+    padding: 16px;
+  }
+
+  .playlist-source-picker-modal .ant-modal-title {
+    font-size: 20px;
+  }
+
+  .playlist-source-picker__filters {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .playlist-source-picker__media-types .ant-checkbox-group {
+    gap: 12px;
+  }
+
+  .playlist-source-picker__content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
   }
 }

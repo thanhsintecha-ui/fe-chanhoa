@@ -5,6 +5,7 @@ import { Download, Trash2 } from "lucide-react";
 
 import mediaApi from "../../../../api/mediaApi";
 import type { MediaApiItem } from "../../../../api/mediaApi";
+import mediaCategoryApi from "../../../../api/mediaCategoryApi";
 
 import AppTabs from "../../../../components/common/AppTabs";
 import { useActionPanel } from "../../../../contexts/ActionPanelContext";
@@ -14,8 +15,7 @@ import MediaOverview from "../../../../components/media/MediaOverview/MediaOverv
 import MediaBroadcastList from "../../../../components/media/MediaBroadcastList/MediaBroadcastList";
 import MediaSharedFacilities from "../../../../components/media/MediaSharedFacilities/MediaSharedFacilities";
 
-import DownloadQualityModal from "../../../../components/media/DownloadQualityModal/DownloadQualityModal";
-import type { DownloadQuality } from "../../../../components/media/DownloadQualityModal/DownloadQualityModal";
+import { downloadMedia } from "../../../../utils/downloadMedia";
 
 import "./FacilityMediaDetail.css";
 
@@ -34,7 +34,8 @@ function FacilityMediaDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<DetailTab>("broadcasts");
-  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [categoryName, setCategoryName] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,13 +50,26 @@ function FacilityMediaDetail() {
       setLoading(true);
       setError("");
       setMedia(null);
-      setDownloadOpen(false);
+      setCategoryName(null);
+      setActiveTab("broadcasts");
 
       try {
         const result = await mediaApi.getById(mediaId);
 
-        if (!cancelled) {
-          setMedia(result);
+        if (cancelled) return;
+
+        setMedia(result);
+
+        if (result.categoryId) {
+          try {
+            const category = await mediaCategoryApi.getById(result.categoryId);
+
+            if (!cancelled) {
+              setCategoryName(category.categoryName);
+            }
+          } catch (categoryError) {
+            console.error("Lỗi lấy lĩnh vực Media:", categoryError);
+          }
         }
       } catch (err) {
         console.error("Lỗi lấy thông tin Media:", err);
@@ -77,31 +91,51 @@ function FacilityMediaDetail() {
     };
   }, [mediaId]);
 
-  const handleDownload = useCallback(() => {
-    if (!media) return;
+  const handleDownload = useCallback(async () => {
+    if (!media || downloading) return;
 
-    setDownloadOpen(true);
-  }, [media]);
+    const messageKey = `download-media-${media.id}`;
 
-  const handleConfirmDownload = useCallback(
-    (quality: DownloadQuality) => {
-      if (!media) return;
+    setDownloading(true);
 
-      const url = media.url || media.sourceUrl;
-
-      if (!url) {
-        message.warning("Media chưa có đường dẫn tải xuống.");
-        return;
+    try {
+      if (media.sourceType === 0) {
+        message.loading({
+          content: "Đang tải tệp Media...",
+          key: messageKey,
+          duration: 0,
+        });
       }
 
-      message.info(
-        `Đã chọn chất lượng ${quality}. Chức năng tải theo chất lượng đang chờ API Backend.`,
-      );
+      await downloadMedia({
+        id: media.id,
+        name: media.mediaName,
+        fileName: media.fileName,
+        sourceType: media.sourceType,
+        sourceUrl: media.sourceUrl,
+        url: media.url,
+      });
 
-      setDownloadOpen(false);
-    },
-    [media],
-  );
+      if (media.sourceType === 0) {
+        message.success({
+          content: "Đã chuyển tệp Media đến trình duyệt.",
+          key: messageKey,
+          duration: 3,
+        });
+      }
+    } catch (error) {
+      console.error("Lỗi tải Media:", error);
+
+      message.error({
+        content:
+          error instanceof Error ? error.message : "Không thể tải xuống Media.",
+        key: messageKey,
+        duration: 3,
+      });
+    } finally {
+      setDownloading(false);
+    }
+  }, [media, downloading]);
 
   const handleDelete = useCallback(() => {
     message.info("Chức năng xóa Media đang chờ API Backend.");
@@ -155,7 +189,7 @@ function FacilityMediaDetail() {
   return (
     <div className="facility-media-detail">
       <div className="facility-media-detail__top">
-        <MediaOverview media={media} />
+        <MediaOverview media={media} categoryName={categoryName} />
       </div>
 
       <section className="facility-media-detail__content">
@@ -168,18 +202,28 @@ function FacilityMediaDetail() {
 
         <div className="facility-media-detail__tab-content">
           {activeTab === "broadcasts" ? (
-            <MediaBroadcastList mediaId={media.id} />
+            <>
+              <Alert
+                type="info"
+                showIcon
+                message="Chưa tích hợp dữ liệu bản tin sử dụng Media."
+              />
+
+              <MediaBroadcastList mediaId={media.id} data={[]} />
+            </>
           ) : (
-            <MediaSharedFacilities mediaId={media.id} />
+            <>
+              <Alert
+                type="info"
+                showIcon
+                message="Chưa tích hợp dữ liệu theo dõi chia sẻ Media."
+              />
+
+              <MediaSharedFacilities mediaId={media.id} data={[]} />
+            </>
           )}
         </div>
       </section>
-
-      <DownloadQualityModal
-        open={downloadOpen}
-        onClose={() => setDownloadOpen(false)}
-        onDownload={handleConfirmDownload}
-      />
     </div>
   );
 }

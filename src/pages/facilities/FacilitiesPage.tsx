@@ -165,7 +165,6 @@ function FacilitiesPage() {
     setOpenDeleteMedia(false);
     setShareOpen(false);
   };
-
   const handleSelectFacility = (facility: Facility) => {
     setSelectedFacilityId(facility.id);
 
@@ -173,7 +172,6 @@ function FacilitiesPage() {
       const next = new URLSearchParams(previous);
 
       next.set("facilityId", facility.id);
-      next.delete("tab");
 
       return next;
     });

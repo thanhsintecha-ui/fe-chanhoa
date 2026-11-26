@@ -59,6 +59,8 @@ interface Fields {
 
 const MAX_MB = 200;
 
+const ALLOWED_EXTENSIONS = [".mp4", ".mp3", ".wav", ".png", ".jpg", ".jpeg"];
+
 const fileTypes = [
   { label: "Hình ảnh", value: "Image" },
   { label: "Âm thanh", value: "Audio" },
@@ -138,17 +140,38 @@ function MediaFormModal({
   }, [selectedFile]);
 
   const beforeUpload: UploadProps["beforeUpload"] = (file) => {
+    if (loading) {
+      return Upload.LIST_IGNORE;
+    }
+
+    if (file.size <= 0) {
+      message.error("Tệp Media không có nội dung.");
+      return Upload.LIST_IGNORE;
+    }
+
     if (file.size > MAX_MB * 1024 * 1024) {
       message.error(`Dung lượng file không được vượt quá ${MAX_MB} MB`);
       return Upload.LIST_IGNORE;
     }
 
+    const extensionIndex = file.name.lastIndexOf(".");
+
+    const extension =
+      extensionIndex >= 0 ? file.name.slice(extensionIndex).toLowerCase() : "";
+
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+      message.error("Chỉ hỗ trợ MP4, MP3, WAV, PNG, JPG và JPEG.");
+
+      return Upload.LIST_IGNORE;
+    }
+
     setSelectedFile(file);
+
     return false;
   };
 
   const setMode = (type: MediaContentType) => {
-    if (isEdit) return;
+    if (isEdit || loading) return;
 
     setContentType(type);
     form.setFieldValue("contentType", type);
@@ -158,14 +181,11 @@ function MediaFormModal({
   };
 
   const handleFinish = async (values: Fields) => {
+    if (loading) return;
+
     const type = isEdit ? (initialValues?.contentType ?? "file") : contentType;
 
-    if (isEdit && type === "file") {
-      message.warning("Chức năng cập nhật file đang chờ API upload.");
-      return;
-    }
-
-    if (type === "file" && !selectedFile) {
+    if (!isEdit && type === "file" && !selectedFile) {
       message.error("Vui lòng chọn file media");
       return;
     }
@@ -252,6 +272,7 @@ function MediaFormModal({
         form={form}
         layout="vertical"
         requiredMark
+        disabled={loading}
         onFinish={handleFinish}
         className="media-form-modal__form">
         <div className="media-form-modal__columns">
@@ -419,6 +440,7 @@ function MediaFormModal({
                           <button
                             type="button"
                             className="media-form-modal__delete-file"
+                            disabled={loading}
                             onClick={() => setSelectedFile(null)}
                             aria-label="Xóa tệp">
                             <Trash2 size={18} />
@@ -433,6 +455,8 @@ function MediaFormModal({
                   </div>
                 ) : (
                   <Upload.Dragger
+                    accept={ALLOWED_EXTENSIONS.join(",")}
+                    disabled={loading}
                     showUploadList={false}
                     beforeUpload={beforeUpload}
                     multiple={false}
@@ -449,7 +473,8 @@ function MediaFormModal({
 
                 {isEdit && (
                   <p className="media-form-modal__hint">
-                    Thay tệp cần API upload từ Backend.
+                    Chỉ được cập nhật thông tin Media, không được thay đổi tệp
+                    gốc.
                   </p>
                 )}
               </div>
@@ -528,7 +553,7 @@ function MediaFormModal({
             height={44}
             htmlType="submit"
             loading={loading}
-            disabled={isEdit && contentType === "file"}>
+            disabled={loading}>
             {isEdit ? "Lưu" : "Tiếp tục"}
           </AppButton>
         </div>

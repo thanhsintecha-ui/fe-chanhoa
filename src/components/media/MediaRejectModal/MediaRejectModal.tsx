@@ -5,6 +5,7 @@ import AppConfirmModal from "../../common/AppConfirmModal";
 import AppTextArea from "../../common/AppTextArea";
 
 import "./MediaRejectModal.css";
+const MAX_REASON_LENGTH = 510;
 
 interface MediaRejectModalProps {
   open: boolean;
@@ -31,7 +32,9 @@ function MediaRejectModal({
   const handleConfirm = () => {
     const trimmedReason = reason.trim();
 
-    if (!trimmedReason || loading) return;
+    if (!trimmedReason || trimmedReason.length > MAX_REASON_LENGTH || loading) {
+      return;
+    }
 
     void onConfirm(trimmedReason);
   };
@@ -63,7 +66,7 @@ function MediaRejectModal({
               placeholder="Nhập lý do"
               width="100%"
               height={143}
-              maxLength={1000}
+              maxLength={MAX_REASON_LENGTH}
               disabled={loading}
             />
           </div>
@@ -73,7 +76,9 @@ function MediaRejectModal({
       confirmText="Xác nhận"
       cancelText="Hủy"
       confirmLoading={loading}
-      confirmDisabled={!reason.trim() || loading}
+      confirmDisabled={
+        !reason.trim() || reason.trim().length > MAX_REASON_LENGTH || loading
+      }
       width={500}
       onConfirm={handleConfirm}
       onCancel={handleCancel}

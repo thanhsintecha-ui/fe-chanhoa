@@ -19,9 +19,6 @@ export function isGuid(value: unknown): value is string {
   return typeof value === "string" && GUID_REGEX.test(value);
 }
 
-/**
- * Chuyển đổi TemplateResponse từ API thành SourceTemplate cho bảng danh sách
- */
 export function mapTemplateResponseToSourceTemplate(
   item: TemplateResponse,
 ): SourceTemplate {
@@ -36,9 +33,6 @@ export function mapTemplateResponseToSourceTemplate(
   };
 }
 
-/**
- * Chuyển đổi TemplateResponse từ API thành StoredSourceTemplate / TemplateFormData để nạp vào Form
- */
 export function mapTemplateResponseToStoredSourceTemplate(
   item: TemplateResponse,
 ): StoredSourceTemplate {
@@ -66,8 +60,12 @@ export function mapTemplateResponseToStoredSourceTemplate(
       sourceId: "",
       x: zone.x,
       y: zone.y,
-      width: Math.round(((item.width || 1920) * Number(zone.widthPercent)) / 100),
-      height: Math.round(((item.height || 1080) * Number(zone.heightPercent)) / 100),
+      width: Math.round(
+        ((item.width || 1920) * Number(zone.widthPercent)) / 100,
+      ),
+      height: Math.round(
+        ((item.height || 1080) * Number(zone.heightPercent)) / 100,
+      ),
       zIndex: zone.zIndex ?? idx,
     }));
   }
@@ -136,4 +134,3 @@ export function mapFormDataToTemplateUpsertRequest(
     zones,
   };
 }
-

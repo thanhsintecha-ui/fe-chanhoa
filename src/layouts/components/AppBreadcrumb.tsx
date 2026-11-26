@@ -16,6 +16,7 @@ import { ROUTES, SYSTEM_ROUTES } from "../../constants/route.constants";
 import { useFacilityContext } from "../../contexts/FacilityContext";
 import { getBroadcastBreadcrumbs } from "../../config/breadcrumbs/broadcastBreadcrumb";
 import { getDashboardBreadcrumbs } from "../../config/breadcrumbs/dashboardBreadcrumb";
+import { getFacilityBreadcrumbs } from "../../config/breadcrumbs/facilityBreadcrumb";
 
 import "../MainLayout.css";
 
@@ -31,7 +32,7 @@ const breadcrumbs: Record<string, BreadcrumbConfig> = {
   },
 
   [ROUTES.FACILITIES]: {
-    label: "Cơ sở",
+    label: "Quản lý cơ sở",
     icon: <Network className="breadcrumb-icon" />,
   },
 
@@ -133,7 +134,10 @@ function AppBreadcrumb() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
 
-  const { selectedFacilityPath, setSelectedFacilityId } = useFacilityContext();
+  const { selectedFacilityPath } = useFacilityContext();
+
+  const selectedFacility =
+    selectedFacilityPath[selectedFacilityPath.length - 1];
 
   const segments = pathname.split("/").filter(Boolean);
 
@@ -172,6 +176,7 @@ function AppBreadcrumb() {
 
   const customItems =
     getDashboardBreadcrumbs(pathname) ??
+    getFacilityBreadcrumbs(pathname, selectedFacility?.facilityName) ??
     getBroadcastBreadcrumbs(pathname, searchParams);
 
   const isFacilityTemplateRoute =
@@ -267,38 +272,6 @@ function AppBreadcrumb() {
                 className={isLast ? "breadcrumb-current" : "breadcrumb-parent"}>
                 {item.label}
               </span>
-            )}
-          </span>
-        ),
-      });
-    });
-  }
-
-  if (pathname === ROUTES.FACILITIES) {
-    selectedFacilityPath.forEach((facility, index) => {
-      const isLast = index === selectedFacilityPath.length - 1;
-
-      items.push({
-        title: (
-          <span className="breadcrumb-item">
-            {isLast ? (
-              <span className="breadcrumb-current">
-                {facility.facilityName}
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="breadcrumb-parent"
-                style={{
-                  padding: 0,
-                  border: "none",
-                  background: "transparent",
-                  font: "inherit",
-                  cursor: "pointer",
-                }}
-                onClick={() => setSelectedFacilityId(facility.id)}>
-                {facility.facilityName}
-              </button>
             )}
           </span>
         ),

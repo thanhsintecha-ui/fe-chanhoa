@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { FolderRoot, Play, X } from "lucide-react";
+import { Play, X } from "lucide-react";
 
 import type { MediaItem } from "../../../types/media.types";
+import useMediaStream from "../../../hook/useMediaStream";
+import AppHlsPlayer from "../../common/AppHlsPlayer";
 
 import "./MediaPreview.css";
 
@@ -9,10 +11,19 @@ export interface MediaPreviewItem extends MediaItem {
   durationSeconds?: number | null;
   contentValue?: string | null;
   fileName?: string | null;
-  approvedBy?: string | null;
-  sharedLocations?: string | null;
-}
 
+  sourceType?: number;
+  contentType?: "file" | "url" | "live" | "frequency";
+
+  approvedBy?: string | null;
+  approvedByName?: string | null;
+
+  hlsProcessingStatus?: string | null;
+  hlsPlaybackUrl?: string | null;
+
+  sharedLocations?: string | null;
+  sharedFacilityNames?: string[] | null;
+}
 interface MediaPreviewProps<T extends MediaPreviewItem> {
   media: T;
   onClose: () => void;
@@ -79,20 +90,77 @@ function MediaPreview<T extends MediaPreviewItem>({
 
   const status = statusConfig[media.status];
 
-  const isVideo = media.type === "video";
-  const isAudio = media.type === "audio";
-  const isImage = media.type === "image";
+  const isFrequency =
+    media.sourceType === 3 || media.contentType === "frequency";
+
+  const isLive = media.sourceType === 2 || media.contentType === "live";
+
+  const isVideo = !isFrequency && (media.type === "video" || isLive);
+
+  const isAudio = !isFrequency && !isLive && media.type === "audio";
+
+  const isImage = !isFrequency && !isLive && media.type === "image";
+
+  const isFile = media.sourceType === 0 || media.contentType === "file";
+
+  const {
+    url: streamUrl,
+    loading: streamLoading,
+    error: streamError,
+  } = useMediaStream(media.id, isFile && isImage);
 
   const thumbnail =
-    media.thumbnail || (isImage ? media.sourceUrl || media.url || "" : "");
+    isFile && isImage
+      ? streamUrl
+      : media.thumbnail || (isImage ? media.sourceUrl || media.url || "" : "");
 
   const showThumbnail = Boolean(thumbnail) && failedThumbnail !== thumbnail;
 
-  const source = media.sourceUrl || media.url || "";
+  const source = isFile ? streamUrl : media.sourceUrl || media.url || "";
+  const hlsStatus = media.hlsProcessingStatus;
+  const hlsPlaybackUrl = media.hlsPlaybackUrl || "";
 
-  const typeLabel = isVideo ? "VIDEO" : isAudio ? "AUDIO" : "IMAGE";
+  const isHlsMedia = isFile && (isVideo || isAudio);
 
-  const qualityOptions = ["4K", "2K", "FHD", "HD"];
+  const canPlayHls =
+    isHlsMedia &&
+    media.status === "approved" &&
+    hlsStatus === "Ready" &&
+    Boolean(hlsPlaybackUrl);
+
+  let previewMessage = "Không có ảnh xem trước";
+
+  if (isFrequency) {
+    previewMessage = "Nguồn phát theo tần số";
+  } else if (streamLoading) {
+    previewMessage = "Đang tải ảnh xem trước...";
+  } else if (streamError) {
+    previewMessage = streamError;
+  } else if (isHlsMedia) {
+    if (hlsStatus === "Failed") {
+      previewMessage = "Chuyển đổi nội dung thất bại.";
+    } else if (hlsStatus === "Pending") {
+      previewMessage = "Đang chờ chuyển đổi nội dung...";
+    } else if (hlsStatus === "Processing") {
+      previewMessage = "Đang chuyển đổi nội dung...";
+    } else if (media.status !== "approved") {
+      previewMessage = "Media chưa được phê duyệt.";
+    } else {
+      previewMessage = "Nội dung HLS chưa sẵn sàng.";
+    }
+  }
+
+  const typeLabel = isFrequency
+    ? "FREQUENCY"
+    : isLive
+      ? "LIVE STREAM"
+      : isVideo
+        ? "VIDEO"
+        : isAudio
+          ? "AUDIO"
+          : isImage
+            ? "IMAGE"
+            : "MEDIA";
 
   const contentDisplay =
     media.contentValue || media.fileName || media.sourceUrl || media.url || "—";
@@ -110,61 +178,66 @@ function MediaPreview<T extends MediaPreviewItem>({
       <div className="media-preview__top">
         <div className="media-preview__main">
           <div className="media-preview__thumbnail">
-            {showThumbnail ? (
-              <img
-                key={thumbnail}
-                src={thumbnail}
-                alt={media.title}
-                onError={() => setFailedThumbnail(thumbnail)}
+            {canPlayHls ? (
+              <AppHlsPlayer
+                key={`${media.id}-${hlsPlaybackUrl}`}
+                src={hlsPlaybackUrl}
+                type={isAudio ? "audio" : "video"}
               />
             ) : (
-              <div className="media-preview__placeholder">
-                Không có ảnh xem trước
-              </div>
+              <>
+                {showThumbnail ? (
+                  <img
+                    key={thumbnail}
+                    src={thumbnail}
+                    alt={media.title}
+                    onError={() => setFailedThumbnail(thumbnail)}
+                  />
+                ) : (
+                  <div className="media-preview__placeholder">
+                    {previewMessage}
+                  </div>
+                )}
+
+                {!isFile &&
+                  !isFrequency &&
+                  Boolean(source) &&
+                  (isVideo || isAudio) && (
+                    <button
+                      type="button"
+                      className="media-preview__play"
+                      aria-label={`Phát ${media.title}`}
+                      disabled={!source}
+                      onClick={() => {
+                        if (source) {
+                          window.open(source, "_blank", "noopener,noreferrer");
+                        }
+                      }}>
+                      <Play size={18} fill="currentColor" />
+                    </button>
+                  )}
+
+                <div className="media-preview__badges">
+                  <span>{typeLabel}</span>
+
+                  {media.durationSeconds != null && (
+                    <span>{formatDuration(media.durationSeconds)}</span>
+                  )}
+
+                  <span>{media.sizeMB}MB</span>
+                </div>
+              </>
             )}
-
-            {(isVideo || isAudio) && (
-              <button
-                type="button"
-                className="media-preview__play"
-                aria-label={`Phát ${media.title}`}
-                disabled={!source}
-                onClick={() => {
-                  if (source) {
-                    window.open(source, "_blank", "noopener,noreferrer");
-                  }
-                }}>
-                <Play size={18} fill="currentColor" />
-              </button>
-            )}
-
-            <div className="media-preview__badges">
-              <span>{typeLabel}</span>
-
-              {media.durationSeconds != null && (
-                <span>{formatDuration(media.durationSeconds)}</span>
-              )}
-
-              <span>{media.sizeMB}MB</span>
-            </div>
           </div>
 
           <h3 className="media-preview__title">{media.title}</h3>
 
           <div className="media-preview__quality">
             <div className="media-preview__quality-list">
-              <span className="media-preview__quality-original">
-                <FolderRoot size={16} />
-                <span>4K</span>
-              </span>
-
-              {qualityOptions.slice(1).map((quality) => (
-                <span key={quality} className="media-preview__quality-tag">
-                  {quality}
-                </span>
-              ))}
+              {media.hlsProcessingStatus === "Ready" && (
+                <span className="media-preview__quality-tag">HLS</span>
+              )}
             </div>
-
             <span
               className={[
                 "media-preview__status",
@@ -175,9 +248,9 @@ function MediaPreview<T extends MediaPreviewItem>({
             </span>
           </div>
 
-          {media.status === "processing" && (
+          {media.hlsProcessingStatus === "Pending" && (
             <p className="media-preview__processing">
-              Đang tiến hành xử lý các phiên bản
+              Đang chờ xử lý nội dung Media
             </p>
           )}
         </div>
@@ -203,7 +276,7 @@ function MediaPreview<T extends MediaPreviewItem>({
         <div className="media-preview__field">
           <span className="media-preview__label">Người phê duyệt:</span>
           <span className="media-preview__value">
-            {media.approvedBy || "—"}
+            {media.approvedByName || "—"}
           </span>
         </div>
 
@@ -222,7 +295,9 @@ function MediaPreview<T extends MediaPreviewItem>({
         <div className="media-preview__field">
           <span className="media-preview__label">Địa bàn chia sẻ:</span>
           <span className="media-preview__value">
-            {media.sharedLocations || "—"}
+            {media.sharedFacilityNames?.join(", ") ||
+              media.sharedLocations ||
+              "—"}
           </span>
         </div>
       </div>
