@@ -67,7 +67,16 @@ export interface RejectMediaRequest {
   rejectionReason: string;
 }
 export interface ShareMediaRequest {
-  targetFacilityIds: string[];
+  mediaId: string;
+  toFacilityId: string;
+}
+
+export interface ShareMediaResult {
+  successIds: string[];
+  failures: {
+    facilityId: string;
+    message: string;
+  }[];
 }
 type MediaListResponse = ApiResponse<MediaApiItem[]>;
 type MediaDetailResponse = ApiResponse<MediaApiItem>;
@@ -145,12 +154,55 @@ const mediaApi = {
   delete: async (id: string): Promise<void> => {
     await axiosInstance.delete(`/media/${encodeURIComponent(id)}`);
   },
-  share: async (id: string, targetFacilityIds: string[]): Promise<any> => {
-    const response = await axiosInstance.post(
-      `/media/${encodeURIComponent(id)}/share`,
-      { targetFacilityIds },
-    );
-    return response.data;
+  share: async (
+    id: string,
+    targetFacilityIds: string[],
+  ): Promise<ShareMediaResult> => {
+    const uniqueIds = [...new Set(targetFacilityIds)];
+
+    const result: ShareMediaResult = {
+      successIds: [],
+      failures: [],
+    };
+
+    for (const facilityId of uniqueIds) {
+      try {
+        const request: ShareMediaRequest = {
+          mediaId: id,
+          toFacilityId: facilityId,
+        };
+
+        const response = await axiosInstance.post<ApiResponse<unknown>>(
+          "/shared-media",
+          request,
+        );
+
+        checkResult(response.data);
+
+        result.successIds.push(facilityId);
+      } catch (err: any) {
+        const status = err?.response?.status;
+        const responseData = err?.response?.data;
+
+        const errorMessage =
+          status === 409
+            ? "Media đã được chia sẻ đến cơ sở này."
+            : status === 403
+              ? "Bạn không có quyền chia sẻ Media."
+              : typeof responseData === "string"
+                ? responseData
+                : responseData?.message ||
+                  err?.message ||
+                  "Không thể chia sẻ Media.";
+
+        result.failures.push({
+          facilityId,
+          message: errorMessage,
+        });
+      }
+    }
+
+    return result;
   },
 };
 

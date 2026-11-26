@@ -17,6 +17,7 @@ import { useFacilityContext } from "../../contexts/FacilityContext";
 import { getBroadcastBreadcrumbs } from "../../config/breadcrumbs/broadcastBreadcrumb";
 import { getDashboardBreadcrumbs } from "../../config/breadcrumbs/dashboardBreadcrumb";
 import { getFacilityBreadcrumbs } from "../../config/breadcrumbs/facilityBreadcrumb";
+import { getSourceBreadcrumbs } from "../../config/breadcrumbs/sourceBreadcrumb";
 
 import "../MainLayout.css";
 
@@ -37,12 +38,12 @@ const breadcrumbs: Record<string, BreadcrumbConfig> = {
   },
 
   [ROUTES.SOURCES]: {
-    label: "Nguồn thông tin",
+    label: "Quản lý thông tin",
     icon: <CloudDownload className="breadcrumb-icon" />,
   },
 
   [ROUTES.SOURCE_MEDIA]: {
-    label: "Nguồn media",
+    label: "Nguồn thông tin",
   },
 
   [ROUTES.SOURCE_SHARED]: {
@@ -173,10 +174,10 @@ function AppBreadcrumb() {
   if (segments.length === 0) {
     return null;
   }
-
   const customItems =
     getDashboardBreadcrumbs(pathname) ??
     getFacilityBreadcrumbs(pathname, selectedFacility?.facilityName) ??
+    getSourceBreadcrumbs(pathname) ??
     getBroadcastBreadcrumbs(pathname, searchParams);
 
   const isFacilityTemplateRoute =
