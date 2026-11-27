@@ -85,7 +85,7 @@ axiosInstance.interceptors.response.use(
             throw new Error("Phiên đăng nhập đã thay đổi.");
           }
 
-          authStorage.setTokens(result.accessToken, result.refreshToken);
+          authStorage.setTokens(result.accessToken, result.refreshToken, false);
 
           return result.accessToken;
         })().finally(() => {

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
@@ -18,6 +19,7 @@ import {
   findFacilityById,
   findFacilityPath,
 } from "../pages/facilities/utils/facility.utils";
+import { authStorage, AUTH_SESSION_CHANGED_EVENT } from "../utils/authStorage";
 
 interface FacilityContextType {
   organizationId: string | null;
@@ -86,21 +88,36 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   // Tải danh sách cơ sở theo tổ chức của tài khoản đăng nhập.
+
   const refreshFacilities = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
+    if (!authStorage.isAuthenticated()) {
+      setOrganizationId(null);
+      setFacilities([]);
+      setSelectedFacilityId(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
 
       const currentUser = await authApi.getMe();
 
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       const orgId = currentUser?.organizationId ?? null;
 
       setOrganizationId(orgId);
 
-      // Tài khoản không thuộc tổ chức không được tự động
-      // sử dụng dữ liệu của tổ chức khác.
       if (!orgId) {
         setFacilities([]);
         setSelectedFacilityId(null);
@@ -108,6 +125,10 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
       }
 
       const response = await facilityApi.getByOrganization(orgId);
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
 
       if (!response.success) {
         throw new Error(response.message || "Không thể tải danh sách cơ sở");
@@ -121,7 +142,6 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
 
       setFacilities(facilityTree);
 
-      // Giữ cơ sở đang chọn nếu vẫn còn tồn tại.
       setSelectedFacilityId((currentId) => {
         if (currentId && findFacilityById(facilityTree, currentId)) {
           return currentId;
@@ -130,6 +150,10 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
         return facilityTree[0]?.id ?? null;
       });
     } catch (err) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       console.error("Lỗi tải danh sách cơ sở:", err);
 
       const message =
@@ -142,14 +166,38 @@ export function FacilityProvider({ children }: FacilityProviderProps) {
 
       throw err;
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    const handleSessionChanged = () => {
+      setOrganizationId(null);
+      setFacilities([]);
+      setSelectedFacilityId(null);
+      setError(null);
+
+      void refreshFacilities().catch(() => {
+        // Lỗi đã được lưu trong state error.
+      });
+    };
+
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, handleSessionChanged);
+
     void refreshFacilities().catch(() => {
       // Lỗi đã được lưu trong state error.
     });
+
+    return () => {
+      requestIdRef.current += 1;
+
+      window.removeEventListener(
+        AUTH_SESSION_CHANGED_EVENT,
+        handleSessionChanged,
+      );
+    };
   }, [refreshFacilities]);
 
   const selectedFacility = useMemo(() => {

@@ -520,7 +520,7 @@ function TemplateForm({
               </div>
 
               {/* Nút trình chiếu */}
-              {isCreate && (
+              {isView && (
                 <div className="template-form__present-action">
                   <AppButton
                     variant="primary"

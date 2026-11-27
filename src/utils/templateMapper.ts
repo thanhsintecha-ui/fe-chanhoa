@@ -2,12 +2,15 @@ import type {
   TemplateResponse,
   TemplateUpsertRequest,
   TemplateZoneUpsertRequest,
-} from "../../../api/templateApi";
+} from "../api/templateApi";
 
+import type { MediaApiItem } from "../api/mediaApi";
 import type {
   TemplateFormData,
   TemplateLayer,
-} from "../../../types/template.types";
+  TemplateSource,
+  TemplateSourceType,
+} from "../types/template.types";
 
 const GUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -376,4 +379,73 @@ export function mapFormDataToTemplateUpsertRequest(
 
     zones,
   };
+}
+
+function getTemplateSourceType(
+  fileType?: string | null,
+): TemplateSourceType | null {
+  const type = (fileType || "").trim().toLowerCase();
+
+  if (type === "image" || type.startsWith("image/")) {
+    return "image";
+  }
+
+  if (type === "audio" || type.startsWith("audio/")) {
+    return "audio";
+  }
+
+  if (type === "video" || type.startsWith("video/")) {
+    return "video";
+  }
+
+  return null;
+}
+
+export function mapMediaToTemplateSource(
+  item: MediaApiItem,
+  facilityId?: string,
+): TemplateSource | null {
+  if (facilityId && item.facilityId !== facilityId) {
+    return null;
+  }
+
+  const status = item.approvalStatus?.trim().toLowerCase();
+
+  if (status !== "đã duyệt" && status !== "approved") {
+    return null;
+  }
+
+  if (item.sourceType !== 0 && item.sourceType !== 1) {
+    return null;
+  }
+
+  const type = getTemplateSourceType(item.fileType);
+
+  if (!type) {
+    return null;
+  }
+
+  const url = item.sourceType === 1 ? item.url || item.sourceUrl || "" : "";
+
+  return {
+    id: item.id,
+    name: item.mediaName,
+    type,
+    thumbnail: type === "image" ? url : "",
+    url,
+    sourceType: item.sourceType,
+    hlsPlaybackUrl: item.hlsPlaybackUrl || undefined,
+    hlsProcessingStatus: item.hlsProcessingStatus || undefined,
+    createdBy: item.createdByName || undefined,
+    createdAt: item.createdAt,
+  };
+}
+
+export function mapMediaListToTemplateSources(
+  items: MediaApiItem[],
+  facilityId?: string,
+): TemplateSource[] {
+  return items
+    .map((item) => mapMediaToTemplateSource(item, facilityId))
+    .filter((item): item is TemplateSource => item !== null);
 }

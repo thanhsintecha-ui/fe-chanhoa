@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Empty, Spin, message } from "antd";
 import { Trash2 } from "lucide-react";
-import dayjs from "dayjs";
 import { useNavigate, useParams } from "react-router-dom";
 import { isAxiosError } from "axios";
 
@@ -19,6 +18,7 @@ import { useActionPanel } from "../../../contexts/ActionPanelContext";
 import { templateApi } from "../../../api/templateApi";
 import { mediaApi } from "../../../api/mediaApi";
 import { facilityApi } from "../../../api/facilityApi";
+import type { TemplateResponse } from "../../../api/templateApi";
 
 // TODO: Tích hợp khi Backend hỗ trợ bản tin sử dụng bản mẫu.
 // import { broadcastApi } from "../../../api/broadcastApi";
@@ -26,7 +26,8 @@ import { facilityApi } from "../../../api/facilityApi";
 import {
   mapFormDataToTemplateUpsertRequest,
   mapTemplateResponseToFormData,
-} from "../utils/templateMapper";
+  mapMediaListToTemplateSources,
+} from "../../../utils/templateMapper";
 
 import {
   facilityNewsTypeOptions,
@@ -35,17 +36,10 @@ import {
   facilityNewsRepeatOptions,
 } from "../data/facilitiesPlaylistNews.mock";
 
-// Dữ liệu mock cũ đã được loại bỏ.
-// import {
-//   createFacilityTemplateUsedNewsMock,
-//   deleteFacilityTemplateUsedNews,
-// } from "../data/facilitiesTemplateUsedNews.mock";
-
 import type {
   TemplateFormData,
   TemplateFormMode,
   TemplateSource,
-  TemplateSourceType,
 } from "../../../types/template.types";
 
 import "./FacilityTemplateFormPage.css";
@@ -79,9 +73,11 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const [template, setTemplate] = useState<TemplateFormData | undefined>(
-    undefined,
-  );
+  const [template, setTemplate] = useState<
+    | (TemplateFormData &
+        Pick<TemplateResponse, "id" | "facilityId" | "organizationId">)
+    | undefined
+  >(undefined);
 
   const [sources, setSources] = useState<TemplateSource[]>([]);
 
@@ -112,71 +108,7 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
 
         if (!isMounted) return;
 
-        const mappedSources: TemplateSource[] = [];
-
-        for (const item of mediaItems) {
-          // Chỉ lấy Media thuộc cơ sở hiện tại.
-          if (item.facilityId !== facilityId) {
-            continue;
-          }
-
-          // Chỉ sử dụng Media đã được phê duyệt.
-          if (item.approvalStatus !== "Đã duyệt") {
-            continue;
-          }
-
-          // Chỉ sử dụng nguồn File và URL.
-          if (item.sourceType !== 0 && item.sourceType !== 1) {
-            continue;
-          }
-
-          const fileType = (item.fileType || "").trim().toLowerCase();
-
-          let type: TemplateSourceType;
-
-          switch (fileType) {
-            case "video":
-              type = "video";
-              break;
-
-            case "audio":
-              type = "audio";
-              break;
-
-            case "image":
-              type = "image";
-              break;
-
-            default:
-              continue;
-          }
-
-          const sourceUrl =
-            item.sourceType === 1 ? item.sourceUrl || item.url || "" : "";
-
-          mappedSources.push({
-            id: item.id,
-            name: item.mediaName,
-            type,
-            sourceType: item.sourceType,
-
-            thumbnail: type === "image" ? sourceUrl : "",
-
-            url: sourceUrl,
-
-            hlsPlaybackUrl: item.hlsPlaybackUrl || undefined,
-
-            hlsProcessingStatus: item.hlsProcessingStatus || undefined,
-
-            createdBy: item.createdByName || undefined,
-
-            createdAt: dayjs(item.createdAt).isValid()
-              ? dayjs(item.createdAt).format("DD/MM/YYYY")
-              : undefined,
-          });
-        }
-
-        setSources(mappedSources);
+        setSources(mapMediaListToTemplateSources(mediaItems, facilityId));
       } catch (error) {
         if (!isMounted) return;
 
@@ -216,13 +148,21 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
 
         if (!isMounted) return;
 
-        if (!res || res.facilityId !== facilityId) {
+        if (
+          !res ||
+          res.id !== templateId ||
+          res.facilityId !== facilityId ||
+          !res.organizationId
+        ) {
           throw new Error("Không tìm thấy bản mẫu tại cơ sở này");
         }
 
-        const mapped = mapTemplateResponseToFormData(res);
-
-        setTemplate(mapped);
+        setTemplate({
+          ...mapTemplateResponseToFormData(res),
+          id: res.id,
+          facilityId: res.facilityId,
+          organizationId: res.organizationId,
+        });
       } catch (error) {
         if (!isMounted) return;
 
@@ -327,25 +267,55 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
 
   // Thêm hoặc cập nhật bản mẫu.
   const handleSave = async (data: TemplateFormData) => {
-    if (!facilityId || saving || isView) return;
+    if (!facilityId || saving || deleting || isView) return;
 
-    if (isEdit && !templateId) return;
+    if (!isCreate && !isEdit) return;
+
+    if (
+      isEdit &&
+      (!templateId ||
+        !template ||
+        template.id !== templateId ||
+        template.facilityId !== facilityId)
+    ) {
+      message.error("Thông tin bản mẫu không hợp lệ");
+      return;
+    }
 
     try {
       setSaving(true);
 
-      const facilityResult = await facilityApi.getById(facilityId);
+      let targetFacilityId: string;
+      let targetOrganizationId: string;
 
-      const organizationId = facilityResult.data?.organizationId;
+      if (isCreate) {
+        const facilityResult = await facilityApi.getById(facilityId);
+        const facility = facilityResult.data;
 
-      if (!facilityResult.success || !organizationId) {
-        throw new Error("Không xác định được tổ chức của cơ sở");
+        if (
+          !facilityResult.success ||
+          !facility ||
+          facility.id !== facilityId ||
+          !facility.organizationId
+        ) {
+          throw new Error("Không xác định được tổ chức của cơ sở");
+        }
+
+        targetFacilityId = facility.id;
+        targetOrganizationId = facility.organizationId;
+      } else {
+        if (!template) {
+          throw new Error("Không tìm thấy bản mẫu");
+        }
+
+        targetFacilityId = template.facilityId;
+        targetOrganizationId = template.organizationId;
       }
 
       const requestPayload = mapFormDataToTemplateUpsertRequest(
         data,
-        facilityId,
-        organizationId,
+        targetFacilityId,
+        targetOrganizationId,
       );
 
       // Thêm mới bản mẫu.
@@ -383,7 +353,19 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
   };
   // Xóa bản mẫu.
   const handleDelete = async () => {
-    if (!facilityId || !templateId || deleting || saving) {
+    if (
+      !facilityId ||
+      !templateId ||
+      !template ||
+      isCreate ||
+      deleting ||
+      saving
+    ) {
+      return;
+    }
+
+    if (template.id !== templateId || template.facilityId !== facilityId) {
+      message.error("Thông tin bản mẫu không hợp lệ");
       return;
     }
 
@@ -414,7 +396,14 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
 
   // ActionPanel cho màn hình xem và sửa.
   useEffect(() => {
-    if (!template || isCreate || (isView && activeTab === "news")) {
+    if (
+      !template ||
+      template.id !== templateId ||
+      template.facilityId !== facilityId ||
+      isCreate ||
+      (isView && activeTab === "news")
+    ) {
+      setActions([]);
       return;
     }
 
@@ -435,7 +424,17 @@ function FacilityTemplateFormPage({ mode }: FacilityTemplateFormPageProps) {
     return () => {
       setActions([]);
     };
-  }, [setActions, template, isCreate, isView, activeTab, saving, deleting]);
+  }, [
+    setActions,
+    template,
+    templateId,
+    facilityId,
+    isCreate,
+    isView,
+    activeTab,
+    saving,
+    deleting,
+  ]);
 
   // =====================================================
   // CALLBACK BẢN TIN SỬ DỤNG

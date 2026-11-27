@@ -37,9 +37,8 @@ import { mediaApi } from "../../../api/mediaApi";
 import {
   mapPlaylistResponseToFacilityPlaylist,
   mapFormDataToPlaylistUpsertRequest,
-} from "../utils/playlistMapper";
-
-import { secondsToDuration } from "../../sources/utils/duration";
+  mapMediaListToPlaylistSources,
+} from "../../../utils/playlistMapper";
 
 import type { FacilityPlaylist } from "../types/facilityPlaylist.types";
 import type { Facility } from "../types/facility.types";
@@ -189,6 +188,7 @@ function FacilityPlaylists({
 
     try {
       const response = await playlistApi.getAll({
+        organizationId: facility.organizationId,
         facilityId: facility.id,
       });
 
@@ -204,7 +204,11 @@ function FacilityPlaylists({
       }
 
       const mapped = response
-        .filter((item) => item.facilityId === facility.id)
+        .filter(
+          (item) =>
+            item.organizationId === facility.organizationId &&
+            item.facilityId === facility.id,
+        )
         .sort(
           (a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf(),
         )
@@ -224,9 +228,9 @@ function FacilityPlaylists({
         setLoading(false);
       }
     }
-  }, [facility.id]);
+  }, [facility.id, facility.organizationId]);
 
-  // Lấy nguồn Media đã được duyệt của cơ sở.
+  // Lấy Media đã duyệt thuộc cơ sở hiện tại.
   const loadAvailableSources = useCallback(async () => {
     const requestId = ++sourceRequestRef.current;
 
@@ -237,6 +241,7 @@ function FacilityPlaylists({
       const response = await mediaApi.getAll();
 
       if (
+        !mountedRef.current ||
         requestId !== sourceRequestRef.current ||
         activeFacilityRef.current !== facility.id
       ) {
@@ -247,62 +252,19 @@ function FacilityPlaylists({
         throw new Error("Dữ liệu Media không hợp lệ.");
       }
 
-      const mapped: PlaylistPickableSource[] = [];
-
-      for (const item of response) {
-        if (item.facilityId !== facility.id) {
-          continue;
-        }
-
-        const approvalStatus = String(item.approvalStatus || "")
-          .trim()
-          .toLowerCase();
-
-        if (approvalStatus !== "đã duyệt" && approvalStatus !== "approved") {
-          continue;
-        }
-
-        const fileType = String(item.fileType || "")
-          .trim()
-          .toLowerCase();
-
-        let mediaType: "video" | "audio" | "image";
-
-        if (fileType === "video") {
-          mediaType = "video";
-        } else if (fileType === "audio") {
-          mediaType = "audio";
-        } else if (fileType === "image") {
-          mediaType = "image";
-        } else {
-          continue;
-        }
-
-        // Tạm chỉ hỗ trợ File và URL Download.
-        if (item.sourceType !== 0 && item.sourceType !== 1) {
-          continue;
-        }
-
-        mapped.push({
-          sourceId: item.id,
-          sourceType: "media",
-          name: item.mediaName,
-          duration: secondsToDuration(item.durationSeconds || 0),
-          category: "—",
-          mediaType,
-          mediaSourceType: item.sourceType,
-          thumbnail:
-            mediaType === "image" && item.sourceType === 1
-              ? item.sourceUrl || item.url || undefined
-              : undefined,
-          createdBy: item.createdByName || "—",
-          createdAt: item.createdAt,
-        });
-      }
+      const mapped = mapMediaListToPlaylistSources(
+        response,
+        facility.id,
+        facility.organizationId,
+      );
 
       setAvailableSources(mapped);
     } catch (error) {
-      if (requestId !== sourceRequestRef.current) {
+      if (
+        !mountedRef.current ||
+        requestId !== sourceRequestRef.current ||
+        activeFacilityRef.current !== facility.id
+      ) {
         return;
       }
 
@@ -318,7 +280,7 @@ function FacilityPlaylists({
         setLoadingSources(false);
       }
     }
-  }, [facility.id]);
+  }, [facility.id, facility.organizationId]);
 
   // Reset khi chuyển đổi cơ sở.
   useEffect(() => {

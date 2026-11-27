@@ -9,12 +9,13 @@ interface AppHlsPlayerProps {
   src: string;
   type?: "video" | "audio";
   className?: string;
+  muted?: boolean;
 }
-
 function AppHlsPlayer({
   src,
   type = "video",
   className = "",
+  muted = false,
 }: AppHlsPlayerProps) {
   const mediaRef = useRef<HTMLMediaElement | null>(null);
 
@@ -137,6 +138,7 @@ function AppHlsPlayer({
             mediaRef.current = element;
           }}
           controls
+          muted={muted}
           preload="metadata"
           className="app-hls-player__audio"
         />
@@ -146,6 +148,7 @@ function AppHlsPlayer({
             mediaRef.current = element;
           }}
           controls
+          muted={muted}
           playsInline
           preload="metadata"
           className="app-hls-player__video"

@@ -1,20 +1,30 @@
 import type {
   PlaylistResponse,
   PlaylistUpsertRequest,
-} from "../../../api/playlistApi";
+} from "../api/playlistApi";
+import dayjs from "dayjs";
 
-import type { PlaylistFormData } from "../../../components/playlists/PlaylistForm/PlaylistForm";
+import type {
+  PlaylistEntry,
+  PlaylistNewsType,
+  SourcePlaylistItem,
+} from "../pages/sources/playlists/types/sourcePlaylist.types";
+import type { MediaApiItem } from "../api/mediaApi";
+
+import type { PlaylistPickableSource } from "../components/playlists/PlaylistSourcePickerModal/PlaylistSourcePickerModal";
+import type { PlaylistFormData } from "../components/playlists/PlaylistForm/PlaylistForm";
 
 import type {
   FacilityPlaylist,
   FacilityPlaylistSource,
-} from "../types/facilityPlaylist.types";
+} from "../pages/facilities/types/facilityPlaylist.types";
 
 import {
   durationToSeconds,
   secondsToDuration,
   isValidDuration,
-} from "../../sources/utils/duration";
+  sumDurations,
+} from "../pages/sources/utils/duration";
 
 const GUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -144,4 +154,114 @@ export function mapFormDataToPlaylistUpsertRequest(
     playMode: data.playMode === "random" ? "Ngẫu nhiên" : "Theo thứ tự",
     items,
   };
+}
+export function determineNewsType(entries: PlaylistEntry[]): PlaylistNewsType {
+  const isAllAudio =
+    entries.length > 0 && entries.every((entry) => entry.mediaType === "audio");
+
+  return isAllAudio ? "radio" : "electronic";
+}
+
+export function mapPlaylistResponseToItem(
+  response: PlaylistResponse,
+): SourcePlaylistItem {
+  const playlist = mapPlaylistResponseToFacilityPlaylist(response);
+
+  const entries: PlaylistEntry[] = (playlist.sources ?? []).map((source) => {
+    const mediaType = normalizeMediaType(source.mediaType || "");
+
+    return {
+      id: source.id,
+      sourceId: source.sourceId,
+      sourceType: "media",
+      name: source.name,
+      duration: source.duration,
+      mediaType:
+        mediaType === "video" || mediaType === "audio" || mediaType === "image"
+          ? mediaType
+          : undefined,
+      thumbnail: undefined,
+    };
+  });
+
+  return {
+    id: playlist.id,
+    facilityId: response.facilityId,
+    organizationId: response.organizationId,
+    name: playlist.name,
+
+    category: playlist.category,
+    newsType: determineNewsType(entries),
+    playMode: playlist.playMode === "random" ? "random" : "sequential",
+    description: playlist.description || "",
+    createdBy: playlist.createdBy,
+    createdAt: dayjs(playlist.createdAt).isValid()
+      ? dayjs(playlist.createdAt).format("DD/MM/YYYY HH:mm:ss")
+      : playlist.createdAt,
+    usageStatus: "unused",
+    entries,
+  };
+}
+export function mapMediaListToPlaylistSources(
+  items: MediaApiItem[],
+  facilityId: string,
+  organizationId: string,
+): PlaylistPickableSource[] {
+  const sources: PlaylistPickableSource[] = [];
+
+  for (const item of items) {
+    if (
+      item.facilityId !== facilityId ||
+      item.organizationId !== organizationId
+    ) {
+      continue;
+    }
+
+    const approvalStatus = String(item.approvalStatus || "")
+      .trim()
+      .toLowerCase();
+
+    if (approvalStatus !== "đã duyệt" && approvalStatus !== "approved") {
+      continue;
+    }
+
+    const mediaType = normalizeMediaType(item.fileType || "");
+
+    if (
+      mediaType !== "video" &&
+      mediaType !== "audio" &&
+      mediaType !== "image"
+    ) {
+      continue;
+    }
+
+    // Hiện tại bộ chọn hỗ trợ File và URL Download.
+    if (item.sourceType !== 0 && item.sourceType !== 1) {
+      continue;
+    }
+
+    sources.push({
+      sourceId: item.id,
+      sourceType: "media",
+      name: item.mediaName,
+      duration: secondsToDuration(item.durationSeconds || 0),
+      category: "—",
+      mediaType,
+      mediaSourceType: item.sourceType,
+      thumbnail:
+        mediaType === "image" && item.sourceType === 1
+          ? item.sourceUrl || item.url || undefined
+          : undefined,
+      createdBy: item.createdByName || "—",
+      createdAt: item.createdAt,
+    });
+  }
+
+  return sources;
+}
+/**
+ * Tính tổng thời lượng các nguồn phát trong playlist.
+ */
+export function getPlaylistDuration(entries: PlaylistEntry[]): string {
+  return sumDurations(entries.map((entry) => entry.duration));
 }

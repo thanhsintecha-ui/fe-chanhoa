@@ -44,6 +44,7 @@ function FacilityTemplates({
       setLoading(true);
 
       const res = await templateApi.getAll({
+        organizationId: facility.organizationId,
         facilityId: facility.id,
       });
 
@@ -54,7 +55,11 @@ function FacilityTemplates({
       }
 
       const mapped: FacilityTemplate[] = res
-        .filter((item) => item.facilityId === facility.id)
+        .filter(
+          (item) =>
+            item.organizationId === facility.organizationId &&
+            item.facilityId === facility.id,
+        )
         .sort(
           (a, b) => dayjs(b.createdAt).valueOf() - dayjs(a.createdAt).valueOf(),
         )
@@ -91,8 +96,7 @@ function FacilityTemplates({
         setLoading(false);
       }
     }
-  }, [facility.id]);
-
+  }, [facility.id, facility.organizationId]);
   // Tải danh sách khi thay đổi cơ sở
   useEffect(() => {
     setTemplates([]);

@@ -90,6 +90,7 @@ function LayerContent({ layer, source, presentation }: LayerContentProps) {
           <AppHlsPlayer
             src={source.hlsPlaybackUrl}
             type={source.type === "audio" ? "audio" : "video"}
+            muted={layer.hasAudio === false}
           />
         );
       }
