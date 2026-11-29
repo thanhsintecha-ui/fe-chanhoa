@@ -3,7 +3,11 @@ const REFRESH_TOKEN_KEY = "mtc_refresh_token";
 
 export const AUTH_SESSION_CHANGED_EVENT = "mtc:auth-session-changed";
 
+let sessionVersion = 0;
+
 function notifySessionChanged(): void {
+  sessionVersion += 1;
+
   window.dispatchEvent(new Event(AUTH_SESSION_CHANGED_EVENT));
 }
 
@@ -14,6 +18,10 @@ export const authStorage = {
 
   getRefreshToken: (): string | null => {
     return sessionStorage.getItem(REFRESH_TOKEN_KEY);
+  },
+
+  getSessionVersion: (): number => {
+    return sessionVersion;
   },
 
   setTokens: (

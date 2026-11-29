@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { message } from "antd";
 import { LogOut } from "lucide-react";
@@ -21,6 +21,7 @@ function SystemUserSidebarFooter({ collapsed }: SystemUserSidebarFooterProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+  const loggingOutRef = useRef(false);
 
   // Lấy thông tin tài khoản từ Backend
   useEffect(() => {
@@ -54,28 +55,42 @@ function SystemUserSidebarFooter({ collapsed }: SystemUserSidebarFooterProps) {
   }, []);
 
   // Đăng xuất
-  const handleLogout = async () => {
-    if (loggingOut) return;
 
+  const handleLogout = async () => {
+    if (loggingOutRef.current) return;
+
+    loggingOutRef.current = true;
     setLoggingOut(true);
 
     try {
-      const refreshToken = authStorage.getRefreshToken();
+      const revoked = await authApi.logoutCurrentSession();
 
-      if (refreshToken) {
-        await authApi.logout(refreshToken);
+      if (authStorage.isAuthenticated()) return;
+
+      if (revoked) {
+        message.success("Đăng xuất thành công.");
+      } else {
+        message.warning(
+          "Đã đăng xuất trên thiết bị. Chưa xác nhận thu hồi phiên trên máy chủ.",
+        );
       }
-    } catch (error) {
-      console.error("Lỗi khi gọi API đăng xuất:", error);
-    } finally {
-      authStorage.clearTokens();
+    } catch {
+      if (authStorage.isAuthenticated()) return;
 
-      setUser(null);
+      message.warning(
+        "Đã đăng xuất trên thiết bị. Không thể xác nhận đăng xuất trên máy chủ.",
+      );
+    } finally {
+      loggingOutRef.current = false;
       setLoggingOut(false);
 
-      navigate(ROUTES.LOGIN, {
-        replace: true,
-      });
+      if (!authStorage.isAuthenticated()) {
+        setUser(null);
+
+        navigate(ROUTES.LOGIN, {
+          replace: true,
+        });
+      }
     }
   };
 
