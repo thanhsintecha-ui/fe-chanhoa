@@ -5,7 +5,7 @@ import AppModal from "../AppModal";
 import AppButton from "../AppButton";
 import "./AppConfirmModal.css";
 
-export type ConfirmModalType = "success" | "delete" | "restart";
+export type ConfirmModalType = "success" | "delete" | "restart" | "security";
 
 export interface AppConfirmModalProps {
   open: boolean;
@@ -35,13 +35,20 @@ const defaultConfig: Record<
     icon: <Check size={42} strokeWidth={2} />,
     className: "app-confirm-modal--success",
   },
+
   delete: {
     icon: <Trash2 size={42} strokeWidth={2} />,
     className: "app-confirm-modal--delete",
   },
+
   restart: {
     icon: <RefreshCw size={42} strokeWidth={2} />,
     className: "app-confirm-modal--restart",
+  },
+
+  security: {
+    icon: null,
+    className: "app-confirm-modal--security",
   },
 };
 
@@ -63,17 +70,25 @@ function AppConfirmModal({
 }: AppConfirmModalProps) {
   const config = defaultConfig[type] ?? defaultConfig.success;
 
+  const isSecurity = type === "security";
+
   const handleCancel = () => {
-    if (!confirmLoading) {
-      onCancel();
-    }
+    if (confirmLoading) return;
+
+    onCancel();
+  };
+
+  const handleConfirm = () => {
+    if (!open || confirmLoading || confirmDisabled) return;
+
+    onConfirm();
   };
 
   const footer = (
     <div className="app-confirm-modal__actions">
       <AppButton
         variant="outline"
-        width={120}
+        width={isSecurity ? "100%" : 120}
         className="app-confirm-modal__cancel"
         onClick={handleCancel}
         disabled={confirmLoading}>
@@ -82,11 +97,11 @@ function AppConfirmModal({
 
       <AppButton
         variant="primary"
-        width={120}
+        width={isSecurity ? "100%" : 120}
         className="app-confirm-modal__confirm"
         loading={confirmLoading}
         disabled={confirmDisabled || confirmLoading}
-        onClick={onConfirm}>
+        onClick={handleConfirm}>
         {confirmText}
       </AppButton>
     </div>
@@ -104,8 +119,8 @@ function AppConfirmModal({
       maskClosable={false}
       keyboard={!confirmLoading}
       destroyOnHidden
-      closable={false}>
-      {showIcon && (
+      closable={isSecurity && !confirmLoading}>
+      {showIcon && !isSecurity && (
         <div className="app-confirm-modal__icon">{icon ?? config.icon}</div>
       )}
 
