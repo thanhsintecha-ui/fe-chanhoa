@@ -43,7 +43,7 @@ function AppHeader({ variant = "default" }: AppHeaderProps) {
         <AppNotification />
 
         {/* Tài khoản: System User hiển thị ở Sidebar */}
-        {!isSystemUser && <AppAccount />}
+        {!isSystemUser && <AppAccount showDetails={isProfile} />}
       </div>
     </div>
   );

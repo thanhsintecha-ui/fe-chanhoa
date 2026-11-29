@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useNavigate, useParams } from "react-router-dom";
 import {
   FilePlus,
@@ -10,7 +10,9 @@ import {
   X,
   AlertTriangle,
 } from "lucide-react";
-import { message } from "antd";
+import { message, Spin } from "antd";
+import dayjs from "dayjs";
+import type { Dayjs } from "dayjs";
 
 import { SYSTEM_ROUTES } from "../../../constants/route.constants";
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
@@ -31,7 +33,9 @@ import type {
   ConfirmModalType,
 } from "./types/organization.types";
 
-import { INITIAL_ORGS } from "./data/organizations.mock";
+import { organizationApi } from "../../../api/organizationApi";
+import { subscriptionApi } from "../../../api/subscriptionApi";
+import { facilityApi } from "../../../api/facilityApi";
 
 import OrganizationDetailPage from "./OrganizationDetailPage";
 import OrganizationForm from "./components/OrganizationForm";
@@ -45,12 +49,19 @@ const OrganizationsPage: React.FC = () => {
   const navigate = useNavigate();
   const { setActions } = useActionPanel();
 
-  const [organizations, setOrganizations] = useState<OrganizationItem[]>(() => [
-    ...INITIAL_ORGS,
-  ]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [organizations, setOrganizations] = useState<OrganizationItem[]>([]);
+  const [totalDistricts, setTotalDistricts] = useState<number>(0);
 
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchKeyword, setSearchKeyword] = useState<string>("");
+  const [effectiveDateRange, setEffectiveDateRange] = useState<
+    [Dayjs | null, Dayjs | null] | null
+  >(null);
+  const [expiryDateRange, setExpiryDateRange] = useState<
+    [Dayjs | null, Dayjs | null] | null
+  >(null);
+
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [selectedOrg, setSelectedOrg] = useState<OrganizationItem | null>(null);
 
@@ -62,12 +73,155 @@ const OrganizationsPage: React.FC = () => {
   const [targetOrg, setTargetOrg] = useState<OrganizationItem | null>(null);
 
   const targetId = routeOrgId || searchParams.get("id");
-
   const isEditAction =
     searchParams.get("action") === "edit" ||
     searchParams.get("view") === "detail" ||
     Boolean(targetId);
 
+  // Tải danh sách tổ chức & thuê bao & cơ sở từ Backend API
+  const fetchOrganizations = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [orgsRes, subsRes, pkgsRes] = await Promise.allSettled([
+        organizationApi.getAll(),
+        subscriptionApi.getSubscriptions(),
+        subscriptionApi.getPackages(),
+      ]);
+
+      const rawOrgs =
+        orgsRes.status === "fulfilled" && orgsRes.value?.data
+          ? Array.isArray(orgsRes.value.data)
+            ? orgsRes.value.data
+            : []
+          : [];
+
+      const subs = subsRes.status === "fulfilled" ? subsRes.value : [];
+      const pkgs = pkgsRes.status === "fulfilled" ? pkgsRes.value : [];
+
+      const pkgMap = new Map<string, string>();
+      pkgs.forEach((p) => {
+        pkgMap.set(p.id, p.packageName);
+      });
+
+      // Lấy số lượng cơ sở trực thuộc (địa bàn) cho mỗi tổ chức
+      let calculatedDistricts = 0;
+      const districtCountMap = new Map<string, number>();
+
+      await Promise.allSettled(
+        rawOrgs.map(async (org) => {
+          try {
+            const facRes = await facilityApi.getByOrganization(org.id);
+            if (facRes?.success && Array.isArray(facRes.data)) {
+              districtCountMap.set(org.id, facRes.data.length);
+              calculatedDistricts += facRes.data.length;
+            } else {
+              districtCountMap.set(org.id, 0);
+            }
+          } catch {
+            districtCountMap.set(org.id, 0);
+          }
+        }),
+      );
+
+      setTotalDistricts(calculatedDistricts);
+
+      // Ánh xạ dữ liệu tổ chức sang dạng hiển thị trên bảng
+      const now = dayjs();
+      const mappedList: OrganizationItem[] = rawOrgs.map((org, index) => {
+        // Tìm subscription của tổ chức
+        const orgSub = subs.find((s) => s.organizationId === org.id);
+
+        let pkgName = "5GB / 10GB";
+        if (orgSub?.customPackageName) {
+          pkgName = orgSub.customPackageName;
+        } else if (orgSub?.packageId && pkgMap.has(orgSub.packageId)) {
+          pkgName = pkgMap.get(orgSub.packageId)!;
+        }
+
+        const effDateStr = orgSub?.startDate
+          ? dayjs(orgSub.startDate).format("DD/MM/YYYY")
+          : org.effectiveDate
+            ? dayjs(org.effectiveDate).format("DD/MM/YYYY")
+            : "—";
+
+        const expDateStr = orgSub?.endDate
+          ? dayjs(orgSub.endDate).format("DD/MM/YYYY")
+          : "—";
+
+        let expDays: number | string = "—";
+        let statusKey = "green";
+        let statusText = "Còn hạn";
+
+        const orgStatusLower = (org.status || "").toLowerCase();
+
+        if (orgStatusLower.includes("hủy") || orgStatusLower.includes("cancel")) {
+          statusKey = "darkRed";
+          statusText = "Hủy bỏ tổ chức";
+        } else if (orgSub?.endDate) {
+          const expDayjs = dayjs(orgSub.endDate);
+          const diffDays = expDayjs.diff(now, "day");
+          expDays = diffDays;
+
+          if (diffDays < 0) {
+            statusKey = "red";
+            statusText = "Hết hạn";
+          } else if (orgSub.startDate && dayjs(orgSub.startDate).isAfter(now)) {
+            statusKey = "orange";
+            statusText = "Chưa diễn ra";
+          } else {
+            statusKey = "green";
+            statusText = "Còn hạn";
+          }
+        } else if (
+          orgStatusLower.includes("hết hạn") ||
+          orgStatusLower.includes("expired")
+        ) {
+          statusKey = "red";
+          statusText = "Hết hạn";
+        } else if (orgStatusLower.includes("chưa")) {
+          statusKey = "orange";
+          statusText = "Chưa diễn ra";
+        }
+
+        const dCount = districtCountMap.get(org.id) || 0;
+
+        return {
+          id: org.id,
+          stt: index + 1,
+          code: org.organizationCode || `ORG-${index + 1}`,
+          name: org.organizationName,
+          districtCount: dCount,
+          packageInfo: pkgName,
+          effectiveDate: effDateStr,
+          expiryDate: expDateStr,
+          expiredDays: expDays,
+          status: statusKey,
+          statusLabel: statusText,
+          taxCode: org.taxCode || "",
+          representativeLastName: "",
+          representativeFirstName: "",
+          phone: "",
+          birthday: "",
+          username: "",
+          email: "",
+          timezone: "Hà Nội (GMT+07:00)",
+        };
+      });
+
+      setOrganizations(mappedList);
+    } catch (err) {
+      console.error("Lỗi khi tải danh sách tổ chức:", err);
+      message.error("Không thể tải danh sách tổ chức từ máy chủ.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchOrganizations();
+  }, [fetchOrganizations]);
+
+  // Đồng bộ tổ chức được chọn từ URL hoặc state
   useEffect(() => {
     if (targetId) {
       const found = organizations.find(
@@ -86,6 +240,7 @@ const OrganizationsPage: React.FC = () => {
     }
   }, [targetId, isEditAction, organizations, selectedOrg]);
 
+  // Thiết lập Action Panel bên phải
   useEffect(() => {
     if (selectedOrg) {
       setActions([]);
@@ -105,17 +260,19 @@ const OrganizationsPage: React.FC = () => {
         tooltip: "Thùng rác",
         danger: true,
         onClick: () => {
-          const org = organizations.find(
-            (item) => item.id === selectedRowKeys[0],
-          );
-
-          if (!org) {
+          if (selectedRowKeys.length === 0) {
             message.warning("Vui lòng chọn tổ chức cần xóa");
             return;
           }
 
-          setTargetOrg(org);
-          setConfirmType("DELETE_ORG");
+          const org = organizations.find(
+            (item) => item.id === selectedRowKeys[0],
+          );
+
+          if (org) {
+            setTargetOrg(org);
+            setConfirmType("DELETE_ORG");
+          }
         },
       },
     ]);
@@ -138,6 +295,7 @@ const OrganizationsPage: React.FC = () => {
     navigate(SYSTEM_ROUTES.ORGANIZATIONS);
   };
 
+  // Lọc dữ liệu tổ chức
   const filteredOrganizations = useMemo(() => {
     return organizations.filter((item) => {
       const matchSearch =
@@ -147,87 +305,125 @@ const OrganizationsPage: React.FC = () => {
       const matchStatus =
         statusFilter === "ALL" || item.status === statusFilter;
 
-      return matchSearch && matchStatus;
+      let matchEffective = true;
+      if (effectiveDateRange && effectiveDateRange[0] && effectiveDateRange[1]) {
+        const itemDate = dayjs(item.effectiveDate, "DD/MM/YYYY");
+        if (itemDate.isValid()) {
+          matchEffective =
+            itemDate.isAfter(effectiveDateRange[0].startOf("day")) &&
+            itemDate.isBefore(effectiveDateRange[1].endOf("day"));
+        }
+      }
+
+      let matchExpiry = true;
+      if (expiryDateRange && expiryDateRange[0] && expiryDateRange[1]) {
+        const itemDate = dayjs(item.expiryDate, "DD/MM/YYYY");
+        if (itemDate.isValid()) {
+          matchExpiry =
+            itemDate.isAfter(expiryDateRange[0].startOf("day")) &&
+            itemDate.isBefore(expiryDateRange[1].endOf("day"));
+        }
+      }
+
+      return matchSearch && matchStatus && matchEffective && matchExpiry;
     });
-  }, [organizations, searchKeyword, statusFilter]);
+  }, [
+    organizations,
+    searchKeyword,
+    statusFilter,
+    effectiveDateRange,
+    expiryDateRange,
+  ]);
 
-  const handleCreateOrganization = (payload: Record<string, any>) => {
-    const newOrg: OrganizationItem = {
-      id: `org-${Date.now()}`,
-      stt: organizations.length + 1,
-      code: payload.code || `ORG-${String(Date.now()).slice(-4)}`,
-      name: payload.name || "Tổ chức mới",
-      districtCount: 0,
-      packageInfo: "Chưa có gói",
-      effectiveDate: payload.effectiveDate || "—",
-      expiryDate: payload.expiryDate || "—",
-      expiredDays: "—",
-      status: "orange",
-      statusLabel: "Chưa diễn ra",
-      representativeLastName: payload.lastName || "",
-      representativeFirstName: payload.firstName || "",
-      phone: payload.phone || "",
-      birthday: payload.birthday || "",
-      username: payload.username || "",
-      email: payload.email || "",
-      timezone: payload.timezone || "Hà Nội (GMT+07:00)",
-    };
+  // Thêm tổ chức mới qua Backend API
+  const handleCreateOrganization = async (payload: Record<string, any>) => {
+    try {
+      const res = await organizationApi.create({
+        organizationCode:
+          payload.code || `ORG-${String(Date.now()).slice(-4)}`,
+        organizationName: payload.name || "Tổ chức mới",
+        taxCode: payload.taxCode || "",
+        address: payload.address || "",
+        effectiveDate: payload.effectiveDate
+          ? dayjs(payload.effectiveDate, "DD/MM/YYYY").toISOString()
+          : new Date().toISOString(),
+      });
 
-    setOrganizations((prev) => [newOrg, ...prev]);
+      if (res?.success) {
+        message.success("Thêm mới tổ chức thành công");
+        await fetchOrganizations();
+      } else {
+        message.error(res?.message || "Không thể tạo tổ chức.");
+      }
+    } catch (err: any) {
+      console.error("Lỗi khi tạo tổ chức:", err);
+      message.error(err?.message || "Đã xảy ra lỗi khi tạo tổ chức.");
+    }
   };
 
-  const handleEditOrganization = (payload: Record<string, any>) => {
+  // Cập nhật tổ chức qua Backend API
+  const handleEditOrganization = async (payload: Record<string, any>) => {
     if (!selectedOrg) return;
 
-    const updatedOrg: OrganizationItem = {
-      ...selectedOrg,
-      code: payload.code || selectedOrg.code,
-      name: payload.name || selectedOrg.name,
-      representativeLastName:
-        payload.lastName || selectedOrg.representativeLastName || "",
-      representativeFirstName:
-        payload.firstName || selectedOrg.representativeFirstName || "",
-      phone: payload.phone || selectedOrg.phone || "",
-      birthday: payload.birthday || selectedOrg.birthday || "",
-      username: payload.username || selectedOrg.username || "",
-      email: payload.email || selectedOrg.email || "",
-      timezone:
-        payload.timezone || selectedOrg.timezone || "Hà Nội (GMT+07:00)",
-    };
+    try {
+      const res = await organizationApi.update(selectedOrg.id, {
+        organizationName: payload.name || selectedOrg.name,
+        taxCode: payload.taxCode || selectedOrg.taxCode || "",
+        address: payload.address || "",
+        status: payload.status || selectedOrg.statusLabel || "Còn hạn",
+      });
 
-    setOrganizations((prev) =>
-      prev.map((item) => (item.id === selectedOrg.id ? updatedOrg : item)),
-    );
-
-    setSelectedOrg(updatedOrg);
+      if (res?.success) {
+        message.success("Cập nhật thông tin tổ chức thành công");
+        await fetchOrganizations();
+      } else {
+        message.error(res?.message || "Không thể cập nhật tổ chức.");
+      }
+    } catch (err: any) {
+      console.error("Lỗi khi cập nhật tổ chức:", err);
+      message.error(err?.message || "Đã xảy ra lỗi khi cập nhật tổ chức.");
+    }
   };
 
-  const handleConfirmAction = () => {
+  // Xử lý xác nhận hành động modal (Xóa / Hủy bỏ tổ chức)
+  const handleConfirmAction = async () => {
     if (confirmType === "DELETE_ORG" && targetOrg) {
-      const currentOrgId = targetOrg.id;
-
-      setOrganizations((prev) =>
-        prev.filter((item) => item.id !== currentOrgId),
-      );
-
-      setSelectedRowKeys((prev) => prev.filter((key) => key !== currentOrgId));
-
-      if (selectedOrg?.id === currentOrgId) {
-        setSelectedOrg(null);
-        setSearchParams({});
+      try {
+        const res = await organizationApi.delete(targetOrg.id);
+        if (res?.success) {
+          message.success("Xóa tổ chức thành công");
+          setSelectedRowKeys((prev) =>
+            prev.filter((key) => key !== targetOrg.id),
+          );
+          if (selectedOrg?.id === targetOrg.id) {
+            setSelectedOrg(null);
+            setSearchParams({});
+          }
+          await fetchOrganizations();
+        } else {
+          message.error(res?.message || "Không thể xóa tổ chức.");
+        }
+      } catch (err: any) {
+        console.error("Lỗi khi xóa tổ chức:", err);
+        message.error(err?.message || "Đã xảy ra lỗi khi xóa tổ chức.");
       }
     } else if (confirmType === "CANCEL_ORG" && targetOrg) {
-      setOrganizations((prev) =>
-        prev.map((item) =>
-          item.id === targetOrg.id
-            ? {
-                ...item,
-                status: "darkRed",
-                statusLabel: "Hủy bỏ tổ chức",
-              }
-            : item,
-        ),
-      );
+      try {
+        const res = await organizationApi.update(targetOrg.id, {
+          organizationName: targetOrg.name,
+          status: "Hủy bỏ",
+        });
+
+        if (res?.success) {
+          message.success("Đã hủy bỏ tổ chức");
+          await fetchOrganizations();
+        } else {
+          message.error(res?.message || "Không thể hủy bỏ tổ chức.");
+        }
+      } catch (err: any) {
+        console.error("Lỗi khi hủy bỏ tổ chức:", err);
+        message.error(err?.message || "Đã xảy ra lỗi khi hủy bỏ tổ chức.");
+      }
     }
 
     setConfirmType(null);
@@ -297,7 +493,6 @@ const OrganizationsPage: React.FC = () => {
         />
       ),
     },
-
     {
       title: "Thao tác",
       key: "actions",
@@ -312,10 +507,10 @@ const OrganizationsPage: React.FC = () => {
               onClick: () => handleSelectOrg(record, true),
             },
             {
-              key: "add",
+              key: "renew",
               icon: <FilePlus />,
-              tooltip: "Thêm mới",
-              onClick: () => setIsCreateModalOpen(true),
+              tooltip: "Gia hạn / Đổi gói",
+              onClick: () => setIsPackageModalOpen(true),
             },
             {
               key: "cancel",
@@ -329,7 +524,7 @@ const OrganizationsPage: React.FC = () => {
             {
               key: "list",
               icon: <Menu />,
-              tooltip: "Danh sách",
+              tooltip: "Danh sách địa bàn",
               onClick: () => handleSelectOrg(record),
             },
             {
@@ -349,7 +544,7 @@ const OrganizationsPage: React.FC = () => {
       case "DELETE_ORG":
         return {
           title: "Xác nhận xóa tổ chức",
-          description: "Tổ chức này sẽ bị xóa và không thể khôi phục.",
+          description: "Tổ chức này sẽ bị xóa khỏi hệ thống và không thể khôi phục.",
           type: "delete" as const,
           icon: <Trash2 size={42} />,
           confirmText: "Tiếp tục",
@@ -361,7 +556,7 @@ const OrganizationsPage: React.FC = () => {
           description: (
             <>
               Gói cước <strong>{targetOrg?.packageInfo || "—"}</strong> sẽ bị
-              hủy và dữ liệu sẽ bị xóa sau khi hủy bỏ tổ chức.
+              hủy và trạng thái của tổ chức sẽ chuyển sang Hủy bỏ.
             </>
           ),
           type: "delete" as const,
@@ -429,18 +624,20 @@ const OrganizationsPage: React.FC = () => {
     <div className="org-page-wrapper">
       {!selectedOrg ? (
         <div className="org-list-container">
+          {/* 2 Thẻ thống kê tổng quan */}
           <div className="org-summary-cards">
             <div className="org-stat-card org-stat-card--pink">
-              <div className="org-stat-card__value">20</div>
+              <div className="org-stat-card__value">{organizations.length}</div>
               <div className="org-stat-card__label">Tổng số tổ chức</div>
             </div>
 
             <div className="org-stat-card org-stat-card--blue">
-              <div className="org-stat-card__value">300</div>
+              <div className="org-stat-card__value">{totalDistricts}</div>
               <div className="org-stat-card__label">Tổng số địa bàn</div>
             </div>
           </div>
 
+          {/* Bộ lọc */}
           <div className="org-filter-container">
             <AppFilter showActions={false} gap={16} className="org-filter">
               <AppFilterField width="100%" className="org-filter-status">
@@ -469,6 +666,8 @@ const OrganizationsPage: React.FC = () => {
                   width="100%"
                   startPlaceholder="02/02/2000"
                   endPlaceholder="00/00/0000"
+                  value={effectiveDateRange}
+                  onChange={(val) => setEffectiveDateRange(val)}
                 />
               </AppFilterField>
 
@@ -479,6 +678,8 @@ const OrganizationsPage: React.FC = () => {
                   width="100%"
                   startPlaceholder="02/02/2000"
                   endPlaceholder="00/00/0000"
+                  value={expiryDateRange}
+                  onChange={(val) => setExpiryDateRange(val)}
                 />
               </AppFilterField>
 
@@ -495,22 +696,44 @@ const OrganizationsPage: React.FC = () => {
             </AppFilter>
           </div>
 
+          {/* Bảng danh sách tổ chức */}
           <div className="org-table-section">
             <h3 className="org-table-title">Danh sách tổ chức</h3>
             <div className="org-table-wrapper">
-              <AppTable
-                className="org-table"
-                columns={orgColumns}
-                dataSource={filteredOrganizations}
-                rowKey="id"
-                selectable
-                rowSelection={{
-                  selectedRowKeys,
-                  onChange: (keys) => setSelectedRowKeys([...keys]),
-                }}
-                pagination={{ pageSize: 10 }}
-              />
+              {loading ? (
+                <div style={{ textAlign: "center", padding: "40px" }}>
+                  <Spin tip="Đang tải dữ liệu tổ chức..." />
+                </div>
+              ) : (
+                <AppTable
+                  className="org-table"
+                  columns={orgColumns}
+                  dataSource={filteredOrganizations}
+                  rowKey="id"
+                  selectable
+                  rowSelection={{
+                    selectedRowKeys,
+                    onChange: (keys) => setSelectedRowKeys([...keys]),
+                  }}
+                  pagination={{
+                    pageSize: 7,
+                    showSizeChanger: true,
+                    pageSizeOptions: ["7", "10", "20", "50"],
+                  }}
+                />
+              )}
             </div>
+            {selectedRowKeys.length > 0 && (
+              <div
+                style={{
+                  color: "#ff7a45",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  marginTop: 8,
+                }}>
+                {String(selectedRowKeys.length).padStart(2, "0")} tổ chức đã được chọn
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -522,32 +745,36 @@ const OrganizationsPage: React.FC = () => {
         />
       )}
 
+      {/* Modal tạo tổ chức */}
       <OrganizationForm
         open={isCreateModalOpen}
         mode="create"
         onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={(data) => {
-          handleCreateOrganization(data);
+        onSubmit={async (data) => {
+          await handleCreateOrganization(data);
           setIsCreateModalOpen(false);
         }}
       />
 
+      {/* Modal sửa tổ chức */}
       <OrganizationForm
         open={isEditModalOpen}
         mode="edit"
         initialData={selectedOrg}
         onClose={() => setIsEditModalOpen(false)}
-        onSubmit={(data) => {
-          handleEditOrganization(data);
+        onSubmit={async (data) => {
+          await handleEditOrganization(data);
           setIsEditModalOpen(false);
         }}
       />
 
+      {/* Modal gói cước */}
       <OrganizationPackage
         open={isPackageModalOpen}
         onClose={() => setIsPackageModalOpen(false)}
       />
 
+      {/* Modal xác nhận thao tác */}
       {confirmType && (
         <AppConfirmModal
           open={confirmType !== null}
