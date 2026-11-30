@@ -13,7 +13,11 @@ import avatarImage from "../../../assets/images/avatar.png";
 
 import "./AppAccount.css";
 
-function AppAccount() {
+interface AppAccountProps {
+  showDetails?: boolean;
+}
+
+function AppAccount({ showDetails = false }: AppAccountProps) {
   const navigate = useNavigate();
 
   const [accountOpen, setAccountOpen] = useState(false);
@@ -199,14 +203,28 @@ function AppAccount() {
       )}>
       <button
         type="button"
-        className="header-account"
+        className={`header-account ${showDetails ? "header-account--with-details" : ""}`}
         aria-label="Tài khoản"
         aria-expanded={accountOpen}>
         <img src={avatarImage} alt="" className="image-avatar" />
 
-        <span className="icon-down">
-          {accountOpen ? <UpOutlined /> : <DownOutlined />}
-        </span>
+        {!showDetails && (
+          <span className="icon-down">
+            {accountOpen ? <UpOutlined /> : <DownOutlined />}
+          </span>
+        )}
+
+        {showDetails && (
+          <div className="header-account-text">
+            <span className="header-account-name">{user?.username ? "Chinh.Nguyen" : displayName}</span>
+            <span className="header-account-meta">
+              {displayLocation || "Tp. Hồ Chí Minh"}
+            </span>
+            <span className="header-account-role-label">
+              {displayRole || "Admin"}
+            </span>
+          </div>
+        )}
       </button>
     </Dropdown>
   );

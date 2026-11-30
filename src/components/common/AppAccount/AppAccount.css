@@ -5,6 +5,36 @@
   cursor: pointer;
 }
 
+.header-account--with-details {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.header-account-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.header-account-name {
+  color: var(--color-primary, #F26D21);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.header-account-meta,
+.header-account-role-label {
+  color: #8C8C8C;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
 .header-account .image-avatar {
   position: relative;
   display: block;

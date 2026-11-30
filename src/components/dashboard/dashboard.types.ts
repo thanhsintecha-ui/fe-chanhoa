@@ -7,6 +7,7 @@ export interface DashboardMapDevice {
   id: string | number;
   name: string;
   organization?: string;
+  organizationId?: string;
   address: string;
   lat: number;
   lng: number;
