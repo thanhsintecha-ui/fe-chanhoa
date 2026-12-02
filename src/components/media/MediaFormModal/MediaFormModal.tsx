@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Form, Input, Upload, message } from "antd";
 import type { UploadProps } from "antd";
-import { Trash2, UploadCloud } from "lucide-react";
+import { ArrowRight, Trash2, UploadCloud } from "lucide-react";
 
 import AppModal from "../../common/AppModal";
 import AppButton from "../../common/AppButton";
@@ -57,13 +57,32 @@ interface Fields {
   description?: string;
 }
 
-const MAX_MB = 200;
+const MAX_MB = 1024;
 
-const fileTypes = [
-  { label: "Hình ảnh", value: "Image" },
-  { label: "Âm thanh", value: "Audio" },
-  { label: "Video", value: "Video" },
-];
+const ALLOWED_EXTENSIONS = [".mp4", ".mp3", ".wav", ".png", ".jpg", ".jpeg"];
+
+function getFileTypeFromUrl(value: string): MediaFileType | undefined {
+  try {
+    const url = new URL(value);
+    const pathname = url.pathname.toLowerCase();
+
+    if (/\.(png|jpg|jpeg|gif|webp|svg)$/.test(pathname)) {
+      return "Image";
+    }
+
+    if (/\.(mp3|wav|aac|ogg|m4a)$/.test(pathname)) {
+      return "Audio";
+    }
+
+    if (/\.(mp4|webm|mov)$/.test(pathname)) {
+      return "Video";
+    }
+
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function MediaFormModal({
   open,
@@ -84,7 +103,9 @@ function MediaFormModal({
 
   const [previewUrl, setPreviewUrl] = useState("");
 
-  const [fileMode, setFileMode] = useState<"file" | "url">("file");
+  const [activeTab, setActiveTab] = useState<"link" | "live">("link");
+
+  const [uploadLink, setUploadLink] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -92,10 +113,11 @@ function MediaFormModal({
     form.resetFields();
     setSelectedFile(null);
 
-    const type = isEdit ? (initialValues?.contentType ?? "file") : "file";
+    const type = isEdit ? (initialValues?.contentType ?? "file") : "url";
 
     setContentType(type);
-    setFileMode(type === "url" ? "url" : "file");
+    setActiveTab(type === "url" ? "link" : "live");
+    setUploadLink("");
 
     const existingType = initialValues?.fileType;
 
@@ -138,64 +160,172 @@ function MediaFormModal({
   }, [selectedFile]);
 
   const beforeUpload: UploadProps["beforeUpload"] = (file) => {
+    if (loading) {
+      return Upload.LIST_IGNORE;
+    }
+
+    if (file.size <= 0) {
+      message.error("Tệp Media không có nội dung.");
+      return Upload.LIST_IGNORE;
+    }
+
     if (file.size > MAX_MB * 1024 * 1024) {
       message.error(`Dung lượng file không được vượt quá ${MAX_MB} MB`);
       return Upload.LIST_IGNORE;
     }
 
+    const extensionIndex = file.name.lastIndexOf(".");
+
+    const extension =
+      extensionIndex >= 0 ? file.name.slice(extensionIndex).toLowerCase() : "";
+
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+      message.error("Chỉ hỗ trợ MP4, MP3, WAV, PNG, JPG và JPEG.");
+
+      return Upload.LIST_IGNORE;
+    }
+
     setSelectedFile(file);
+    setContentType("file");
+    setUploadLink("");
+
+    form.setFieldsValue({
+      contentType: "file",
+      contentValue: "",
+      fileType: undefined,
+    });
+
     return false;
   };
 
-  const setMode = (type: MediaContentType) => {
-    if (isEdit) return;
+  const handleTabChange = (tab: "link" | "live") => {
+    if (isEdit || loading || tab === activeTab) return;
 
+    const type: MediaContentType = tab === "link" ? "url" : "file";
+
+    setActiveTab(tab);
     setContentType(type);
-    form.setFieldValue("contentType", type);
-    form.setFieldValue("contentValue", "");
-    form.setFieldValue("fileType", undefined);
     setSelectedFile(null);
+    setUploadLink("");
+
+    form.setFieldsValue({
+      contentType: type,
+      contentValue: "",
+      fileType: undefined,
+    });
   };
+  const handleApplyUploadLink = () => {
+    if (loading || isEdit) return;
 
-  const handleFinish = async (values: Fields) => {
-    const type = isEdit ? (initialValues?.contentType ?? "file") : contentType;
+    const link = uploadLink.trim();
 
-    if (isEdit && type === "file") {
-      message.warning("Chức năng cập nhật file đang chờ API upload.");
+    if (!link) {
+      message.warning("Vui lòng nhập liên kết");
       return;
     }
 
-    if (type === "file" && !selectedFile) {
+    try {
+      const parsedUrl = new URL(link);
+
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new Error("Invalid URL");
+      }
+    } catch {
+      message.error("Liên kết không hợp lệ");
+      return;
+    }
+
+    setSelectedFile(null);
+    setUploadLink(link);
+    setContentType("live");
+
+    form.setFieldsValue({
+      contentType: "live",
+      contentValue: link,
+      fileType: undefined,
+    });
+
+    message.success("Đã chọn liên kết phát trực tiếp");
+  };
+  const handleFinish = async (values: Fields) => {
+    if (loading) return;
+
+    const type = isEdit ? (initialValues?.contentType ?? "file") : contentType;
+
+    if (
+      !isEdit &&
+      activeTab === "live" &&
+      type === "file" &&
+      !selectedFile &&
+      uploadLink.trim()
+    ) {
+      message.warning("Vui lòng nhấn nút mũi tên để xác nhận liên kết.");
+      return;
+    }
+
+    if (!isEdit && type === "file" && !selectedFile) {
       message.error("Vui lòng chọn file media");
       return;
     }
 
-    const contentValue = values.contentValue?.trim() ?? "";
+    const contentValue =
+      !isEdit && type === "live"
+        ? uploadLink.trim()
+        : (values.contentValue?.trim() ?? "");
 
     if (type !== "file" && !contentValue) {
       message.error("Vui lòng nhập nội dung media");
       return;
     }
 
-    if (
-      (type === "live" || type === "url") &&
-      !/^https?:\/\//i.test(contentValue)
-    ) {
-      message.error("Liên kết phải bắt đầu bằng http:// hoặc https://");
-      return;
+    if (type === "url" || type === "live") {
+      try {
+        const parsedUrl = new URL(contentValue);
+
+        if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+          throw new Error("Invalid URL");
+        }
+      } catch {
+        message.error("Liên kết HTTP hoặc HTTPS không hợp lệ");
+        return;
+      }
     }
 
-    if (
-      type === "url" &&
-      !["Image", "Audio", "Video"].includes(values.fileType ?? "")
-    ) {
-      message.error("Vui lòng chọn loại media");
-      return;
+    let resolvedFileType: MediaFileType | undefined;
+
+    if (type === "url") {
+      const existingFileType = initialValues?.fileType;
+      const detectedFileType = getFileTypeFromUrl(contentValue);
+
+      if (
+        isEdit &&
+        (existingFileType === "Image" ||
+          existingFileType === "Audio" ||
+          existingFileType === "Video")
+      ) {
+        if (detectedFileType && detectedFileType !== existingFileType) {
+          message.error("Không được thay đổi loại Media khi cập nhật.");
+          return;
+        }
+
+        resolvedFileType = existingFileType;
+      } else {
+        resolvedFileType = detectedFileType;
+      }
+
+      if (!resolvedFileType) {
+        message.error("Không xác định được loại Media từ liên kết.");
+        return;
+      }
     }
 
-    if (type === "frequency" && !(Number(contentValue) > 0)) {
-      message.error("Tần số phải lớn hơn 0");
-      return;
+    if (type === "frequency") {
+      const frequency = Number(contentValue);
+
+      if (!Number.isFinite(frequency) || frequency <= 0) {
+        message.error("Tần số phải là số hợp lệ lớn hơn 0");
+        return;
+      }
     }
 
     try {
@@ -205,13 +335,12 @@ function MediaFormModal({
         contentType: type,
         contentValue: type === "file" ? undefined : contentValue,
         file: selectedFile,
-        fileType: type === "url" ? values.fileType : undefined,
+        fileType: resolvedFileType,
       });
     } catch (error) {
       console.error("Lỗi khi lưu Media:", error);
     }
   };
-
   const existingUrl =
     initialValues?.thumbnail ||
     initialValues?.sourceUrl ||
@@ -234,9 +363,11 @@ function MediaFormModal({
     mime.startsWith("audio/") ||
     (!selectedFile && initialValues?.type === "audio");
 
-  const showFile = contentType === "file";
+  const showFile = isEdit ? contentType === "file" : activeTab === "live";
 
-  const showLink = contentType === "url" || contentType === "live";
+  const showLink = isEdit
+    ? contentType === "url" || contentType === "live"
+    : activeTab === "link";
 
   return (
     <AppModal
@@ -252,6 +383,7 @@ function MediaFormModal({
         form={form}
         layout="vertical"
         requiredMark
+        disabled={loading}
         onFinish={handleFinish}
         className="media-form-modal__form">
         <div className="media-form-modal__columns">
@@ -301,7 +433,6 @@ function MediaFormModal({
             <div className="media-form-modal__field-label">
               Nội dung <span>*</span>
             </div>
-
             {!isEdit ? (
               <div
                 className="media-form-modal__content-tabs"
@@ -309,23 +440,25 @@ function MediaFormModal({
                 aria-label="Loại nội dung">
                 <button
                   type="button"
+                  disabled={loading}
                   className={`media-form-modal__content-tab ${
-                    contentType !== "live"
+                    activeTab === "link"
                       ? "media-form-modal__content-tab--active"
                       : ""
                   }`}
-                  onClick={() => setMode(fileMode)}>
-                  File/Link
+                  onClick={() => handleTabChange("link")}>
+                  Tệp tin/liên kết
                 </button>
 
                 <button
                   type="button"
+                  disabled={loading}
                   className={`media-form-modal__content-tab ${
-                    contentType === "live"
+                    activeTab === "live"
                       ? "media-form-modal__content-tab--active"
                       : ""
                   }`}
-                  onClick={() => setMode("live")}>
+                  onClick={() => handleTabChange("live")}>
                   Phát trực tiếp
                 </button>
               </div>
@@ -334,31 +467,6 @@ function MediaFormModal({
                 {showFile ? "Tệp tin" : showLink ? "Liên kết" : "Tần số"}
               </p>
             )}
-
-            {!isEdit && contentType !== "live" && (
-              <div className="media-form-modal__source-switch">
-                <button
-                  type="button"
-                  className={fileMode === "file" ? "active" : ""}
-                  onClick={() => {
-                    setFileMode("file");
-                    setMode("file");
-                  }}>
-                  Tải tệp
-                </button>
-
-                <button
-                  type="button"
-                  className={fileMode === "url" ? "active" : ""}
-                  onClick={() => {
-                    setFileMode("url");
-                    setMode("url");
-                  }}>
-                  Dùng liên kết
-                </button>
-              </div>
-            )}
-
             {showFile && (
               <div className="media-form-modal__upload-area">
                 {mediaUrl ? (
@@ -419,6 +527,7 @@ function MediaFormModal({
                           <button
                             type="button"
                             className="media-form-modal__delete-file"
+                            disabled={loading}
                             onClick={() => setSelectedFile(null)}
                             aria-label="Xóa tệp">
                             <Trash2 size={18} />
@@ -432,49 +541,71 @@ function MediaFormModal({
                     Chưa có nội dung xem trước
                   </div>
                 ) : (
-                  <Upload.Dragger
-                    showUploadList={false}
-                    beforeUpload={beforeUpload}
-                    multiple={false}
-                    className="media-form-modal__dragger">
-                    <UploadCloud size={26} color="var(--color-primary)" />
+                  <div className="media-form-modal__upload-box">
+                    <Upload.Dragger
+                      accept={ALLOWED_EXTENSIONS.join(",")}
+                      disabled={loading}
+                      showUploadList={false}
+                      beforeUpload={beforeUpload}
+                      multiple={false}
+                      className="media-form-modal__dragger">
+                      <UploadCloud size={40} color="var(--color-primary)" />
 
-                    <div>
-                      <span>Chọn tệp</span> hoặc kéo thả vào đây
+                      <div className="media-form-modal__upload-title">
+                        Kéo tệp vào đây hoặc <span>tải tệp lên</span>
+                      </div>
+
+                      <p className="media-form-modal__upload-description">
+                        Dung lượng tệp lên tới 1GB và đạt hiệu quả cao với tệp
+                        dưới 300MB.
+                      </p>
+                    </Upload.Dragger>
+
+                    <div className="media-form-modal__upload-divider" />
+
+                    <div className="media-form-modal__upload-link">
+                      <Input
+                        value={uploadLink}
+                        disabled={loading}
+                        placeholder="Tải tệp lên bằng liên kết"
+                        onChange={(event) => {
+                          setUploadLink(event.target.value);
+
+                          if (contentType === "live") {
+                            setContentType("file");
+                            form.setFieldsValue({
+                              contentType: "file",
+                              contentValue: "",
+                            });
+                          }
+                        }}
+                        onPressEnter={(event) => {
+                          event.preventDefault();
+                          handleApplyUploadLink();
+                        }}
+                      />
+
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={handleApplyUploadLink}
+                        aria-label="Sử dụng liên kết">
+                        <ArrowRight size={22} />
+                      </button>
                     </div>
-
-                    <small>Tối đa {MAX_MB} MB</small>
-                  </Upload.Dragger>
+                  </div>
                 )}
 
                 {isEdit && (
                   <p className="media-form-modal__hint">
-                    Thay tệp cần API upload từ Backend.
+                    Chỉ được cập nhật thông tin Media, không được thay đổi tệp
+                    gốc.
                   </p>
                 )}
               </div>
             )}
-
             {showLink && (
               <div className="media-form-modal__link-fields">
-                {contentType === "url" && (
-                  <Form.Item
-                    label="Loại media"
-                    name="fileType"
-                    rules={[
-                      {
-                        required: true,
-                        message: "Vui lòng chọn loại media",
-                      },
-                    ]}>
-                    <AppSelect
-                      width="100%"
-                      placeholder="Chọn loại media"
-                      options={fileTypes}
-                    />
-                  </Form.Item>
-                )}
-
                 <Form.Item
                   name="contentValue"
                   rules={[
@@ -528,7 +659,7 @@ function MediaFormModal({
             height={44}
             htmlType="submit"
             loading={loading}
-            disabled={isEdit && contentType === "file"}>
+            disabled={loading}>
             {isEdit ? "Lưu" : "Tiếp tục"}
           </AppButton>
         </div>

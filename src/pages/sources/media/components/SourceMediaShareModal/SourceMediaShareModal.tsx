@@ -1,20 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Checkbox } from "antd";
-import {
-  ChevronDown,
-  ChevronUp,
-  Maximize,
-  MoveUpRight,
-  Pause,
-  Play,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 
 import AppButton from "../../../../../components/common/AppButton";
 import AppModal from "../../../../../components/common/AppModal";
 import { useFacility } from "../../../../../contexts/FacilityContext";
 import type { SourceMediaItem } from "../../types/sourceMedia.types";
+import { findFacilityById } from "../../../../facilities/utils/facility.utils";
+import AppHlsPlayer from "../../../../../components/common/AppHlsPlayer";
+import useMediaStream from "../../../../../hook/useMediaStream";
+import type { ShareMediaResult } from "../../../../../api/mediaApi";
 
 import "./SourceMediaShareModal.css";
 
@@ -26,83 +21,179 @@ interface ShareFacilityOption {
 interface SourceMediaShareModalProps {
   media: SourceMediaItem | null;
   onCancel: () => void;
-  onShare: (media: SourceMediaItem, facilityIds: string[]) => void;
+  loading?: boolean;
+  onShare: (
+    media: SourceMediaItem,
+    facilityIds: string[],
+  ) => Promise<ShareMediaResult | undefined>;
 }
-
-const SHARE_FACILITY_OPTIONS: ShareFacilityOption[] = [
-  { id: "quan-1", name: "Quận 1" },
-  { id: "quan-2", name: "Quận 2" },
-  { id: "quan-3", name: "Quận 3" },
-  { id: "quan-4", name: "Quận 4" },
-  { id: "quan-5", name: "Quận 5" },
-  { id: "quan-6", name: "Quận 6" },
-  { id: "tan-binh", name: "Quận Tân Bình" },
-  { id: "binh-thanh", name: "Quận Bình Thạnh" },
-];
-
 function getFormatLabel(media: SourceMediaItem): string {
-  if (media.type === "audio") return "Audi - mp3";
-  if (media.type === "image") return "Hình ảnh - png";
-  return "Audi - mp3";
+  if (media.sourceType === 2) {
+    return "Live Stream";
+  }
+
+  if (media.sourceType === 3) {
+    return "Tần số";
+  }
+
+  const typeLabel =
+    media.type === "audio"
+      ? "Âm thanh"
+      : media.type === "image"
+        ? "Hình ảnh"
+        : "Video";
+
+  const fileName = media.fileName || "";
+
+  const extension = fileName.match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toUpperCase();
+
+  return extension ? `${typeLabel} - ${extension}` : typeLabel;
 }
 
 function SourceMediaShareModal({
   media,
+  loading = false,
   onCancel,
   onShare,
 }: SourceMediaShareModalProps) {
-  const { facilities, selectedFacilityId } = useFacility();
+  const {
+    facilities,
+    loading: facilitiesLoading,
+    error: facilitiesError,
+  } = useFacility();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [successfulIds, setSuccessfulIds] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [progress, setProgress] = useState(55);
+  const isFrequency = media?.sourceType === 3;
+  const isLive = media?.sourceType === 2;
+  const isFile = media?.sourceType === 0;
 
+  const isImage = !isFrequency && !isLive && media?.type === "image";
+
+  const isAudio = !isFrequency && !isLive && media?.type === "audio";
+
+  const isVideo = !isFrequency && (isLive || media?.type === "video");
+
+  const {
+    url: streamUrl,
+    loading: streamLoading,
+    error: streamError,
+  } = useMediaStream(media?.id, Boolean(media && isFile && isImage));
+
+  const hlsPlaybackUrl = media?.hlsPlaybackUrl || "";
+
+  const isHlsMedia = isFile && (isAudio || isVideo);
+
+  const canPlayHls =
+    isHlsMedia &&
+    media?.status === "approved" &&
+    media?.hlsProcessingStatus === "Ready" &&
+    Boolean(hlsPlaybackUrl);
+
+  const previewUrl = isFile ? streamUrl : media?.sourceUrl || media?.url || "";
+
+  const [previewError, setPreviewError] = useState(false);
   const facilityOptions = useMemo<ShareFacilityOption[]>(() => {
-    const list: ShareFacilityOption[] = [];
-    const traverse = (items: typeof facilities) => {
-      for (const item of items) {
-        if (item.id !== selectedFacilityId) {
-          list.push({ id: item.id, name: item.facilityName });
-        }
-        if (item.children && item.children.length > 0) {
-          traverse(item.children);
-        }
-      }
-    };
-    traverse(facilities);
-    return list.length > 0 ? list : SHARE_FACILITY_OPTIONS;
-  }, [facilities, selectedFacilityId]);
+    if (!media?.facilityId) return [];
 
-  useEffect(() => {
-    if (media) {
-      setSelectedIds(
-        media.sharedFacilityIds && media.sharedFacilityIds.length > 0
-          ? [...media.sharedFacilityIds]
-          : [],
-      );
-      setExpanded(true);
-      setIsPlaying(false);
-      setIsMuted(false);
-      setProgress(55);
+    const ownerFacility = findFacilityById(facilities, media.facilityId);
+
+    if (!ownerFacility || !ownerFacility.isActive) {
+      return [];
     }
-  }, [media]);
 
+    return (ownerFacility.children ?? [])
+      .filter(
+        (facility) =>
+          facility.isActive &&
+          facility.parentId === ownerFacility.id &&
+          facility.organizationId === ownerFacility.organizationId,
+      )
+      .map((facility) => ({
+        id: facility.id,
+        name: facility.facilityName,
+      }));
+  }, [facilities, media?.facilityId]);
+  useEffect(() => {
+    setSelectedIds([]);
+    setSuccessfulIds([]);
+    setExpanded(true);
+    setPreviewError(false);
+  }, [media]);
+  let previewMessage = "Không có nội dung xem trước.";
+
+  if (isFrequency) {
+    previewMessage = "Nguồn phát theo tần số.";
+  } else if (streamLoading) {
+    previewMessage = "Đang tải nội dung Media...";
+  } else if (streamError) {
+    previewMessage = streamError;
+  } else if (previewError) {
+    previewMessage = "Không thể phát nội dung Media.";
+  } else if (isHlsMedia) {
+    switch (media?.hlsProcessingStatus) {
+      case "Pending":
+        previewMessage = "Đang chờ chuyển đổi nội dung...";
+        break;
+
+      case "Processing":
+        previewMessage = "Đang chuyển đổi nội dung...";
+        break;
+
+      case "Failed":
+        previewMessage = "Chuyển đổi nội dung thất bại.";
+        break;
+
+      default:
+        previewMessage = "Nội dung HLS chưa sẵn sàng.";
+    }
+  }
   const handleToggleFacility = (id: string, checked: boolean) => {
+    if (loading || successfulIds.includes(id)) return;
+
+    if (!facilityOptions.some((facility) => facility.id === id)) {
+      return;
+    }
+
     setSelectedIds((prev) =>
-      checked ? [...new Set([...prev, id])] : prev.filter((x) => x !== id),
+      checked
+        ? [...new Set([...prev, id])]
+        : prev.filter((item) => item !== id),
     );
   };
+  const handleConfirmShare = async () => {
+    if (!media || loading || facilitiesLoading || facilitiesError) {
+      return;
+    }
 
-  const handleConfirmShare = () => {
-    if (!media || selectedIds.length === 0) return;
-    onShare(media, selectedIds);
+    const validIds = selectedIds.filter(
+      (id) =>
+        !successfulIds.includes(id) &&
+        facilityOptions.some((facility) => facility.id === id),
+    );
+
+    if (validIds.length === 0) return;
+
+    const result = await onShare(media, validIds);
+
+    if (!result) return;
+
+    const { successIds } = result;
+
+    setSuccessfulIds((prev) => [...new Set([...prev, ...successIds])]);
+
+    setSelectedIds((prev) => prev.filter((id) => !successIds.includes(id)));
   };
 
   return (
     <AppModal
       open={Boolean(media)}
-      onCancel={onCancel}
+      onCancel={() => {
+        if (!loading) onCancel();
+      }}
+      closable={!loading}
+      keyboard={!loading}
+      maskClosable={false}
       title="Chia sẻ nguồn thông tin"
       width={780}
       footer={null}
@@ -121,6 +212,7 @@ function SourceMediaShareModal({
                   type="button"
                   className="source-media-share-modal__tree-header"
                   aria-expanded={expanded}
+                  disabled={loading}
                   onClick={() => setExpanded((prev) => !prev)}>
                   <span className="source-media-share-modal__tree-root">
                     <span className="source-media-share-modal__root-badge">
@@ -138,8 +230,26 @@ function SourceMediaShareModal({
 
                 {expanded && (
                   <div className="source-media-share-modal__tree-list">
+                    {(facilitiesLoading ||
+                      facilitiesError ||
+                      facilityOptions.length === 0) && (
+                      <div
+                        style={{
+                          padding: "16px",
+                          color: "#7a7a7a",
+                          fontSize: 13,
+                          textAlign: "center",
+                        }}>
+                        {facilitiesLoading
+                          ? "Đang tải danh sách cơ sở..."
+                          : facilitiesError
+                            ? "Không thể tải danh sách cơ sở."
+                            : "Không có cơ sở con phù hợp để chia sẻ."}
+                      </div>
+                    )}
                     {facilityOptions.map((facility) => {
                       const checked = selectedIds.includes(facility.id);
+                      const isShared = successfulIds.includes(facility.id);
                       return (
                         <label
                           key={facility.id}
@@ -151,6 +261,12 @@ function SourceMediaShareModal({
                             .join(" ")}>
                           <Checkbox
                             checked={checked}
+                            disabled={
+                              loading ||
+                              facilitiesLoading ||
+                              Boolean(facilitiesError) ||
+                              isShared
+                            }
                             onChange={(event) =>
                               handleToggleFacility(
                                 facility.id,
@@ -158,7 +274,10 @@ function SourceMediaShareModal({
                               )
                             }
                           />
-                          <span>{facility.name}</span>
+                          <span>
+                            {facility.name}
+                            {isShared && " (Đã chia sẻ)"}
+                          </span>
                         </label>
                       );
                     })}
@@ -178,9 +297,7 @@ function SourceMediaShareModal({
                     Tên file media:
                   </span>
                   <span className="source-media-share-modal__info-value">
-                    {media.title === "Thông tin buổi sáng"
-                      ? "Tin tức buổi sáng"
-                      : media.title}
+                    {media.title}
                   </span>
                 </div>
 
@@ -211,85 +328,42 @@ function SourceMediaShareModal({
                   </span>
                 </div>
               </div>
-
               <div className="source-media-share-modal__player">
-                <button
-                  type="button"
-                  className="source-media-share-modal__player-popout"
-                  aria-label="Mở rộng trình phát"
-                  onClick={() => setIsPlaying((prev) => !prev)}>
-                  <MoveUpRight size={13} />
-                </button>
-
-                <div
-                  className="source-media-share-modal__player-stage"
-                  onClick={() => setIsPlaying((prev) => !prev)}>
-                  <button
-                    type="button"
-                    className="source-media-share-modal__player-center"
-                    aria-label={isPlaying ? "Tạm dừng" : "Phát"}>
-                    {isPlaying ? (
-                      <Pause size={16} fill="currentColor" />
-                    ) : (
-                      <Play size={16} fill="currentColor" />
-                    )}
-                  </button>
-                </div>
-
-                <div className="source-media-share-modal__player-bottom">
-                  <div
-                    className="source-media-share-modal__player-progress"
-                    onClick={(event) => {
-                      const rect = event.currentTarget.getBoundingClientRect();
-                      const ratio = Math.min(
-                        1,
-                        Math.max(0, (event.clientX - rect.left) / rect.width),
-                      );
-                      setProgress(Math.round(ratio * 100));
-                    }}>
-                    <div
-                      className="source-media-share-modal__player-progress-bar"
-                      style={{ width: `${progress}%` }}
-                    />
+                {canPlayHls ? (
+                  <AppHlsPlayer
+                    key={`${media.id}-${hlsPlaybackUrl}`}
+                    src={hlsPlaybackUrl}
+                    type={isAudio ? "audio" : "video"}
+                  />
+                ) : !previewError && isImage && previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt={media.title}
+                    className="source-media-share-modal__preview-image"
+                    onError={() => setPreviewError(true)}
+                  />
+                ) : !previewError && !isFile && isVideo && previewUrl ? (
+                  <video
+                    src={previewUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="source-media-share-modal__preview-video"
+                    onError={() => setPreviewError(true)}
+                  />
+                ) : !previewError && !isFile && isAudio && previewUrl ? (
+                  <audio
+                    src={previewUrl}
+                    controls
+                    preload="metadata"
+                    className="source-media-share-modal__preview-audio"
+                    onError={() => setPreviewError(true)}
+                  />
+                ) : (
+                  <div className="source-media-share-modal__preview-placeholder">
+                    {previewMessage}
                   </div>
-
-                  <div className="source-media-share-modal__player-toolbar">
-                    <div className="source-media-share-modal__player-left">
-                      <button
-                        type="button"
-                        className="source-media-share-modal__player-btn"
-                        onClick={() => setIsPlaying((prev) => !prev)}>
-                        {isPlaying ? (
-                          <Pause size={12} fill="currentColor" />
-                        ) : (
-                          <Play size={12} fill="currentColor" />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="source-media-share-modal__player-btn"
-                        onClick={() => setIsMuted((prev) => !prev)}>
-                        {isMuted ? (
-                          <VolumeX size={12} />
-                        ) : (
-                          <Volume2 size={12} fill="currentColor" />
-                        )}
-                      </button>
-
-                      <span className="source-media-share-modal__player-time">
-                        00:56 / 04:12
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="source-media-share-modal__player-btn"
-                      aria-label="Toàn màn hình">
-                      <Maximize size={12} />
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
 
               <div className="source-media-share-modal__actions">
@@ -297,6 +371,7 @@ function SourceMediaShareModal({
                   variant="outline"
                   width={120}
                   height={40}
+                  disabled={loading}
                   onClick={onCancel}>
                   Hủy
                 </AppButton>
@@ -305,7 +380,15 @@ function SourceMediaShareModal({
                   variant="primary"
                   width={120}
                   height={40}
-                  disabled={selectedIds.length === 0}
+                  loading={loading}
+                  disabled={
+                    loading ||
+                    facilitiesLoading ||
+                    Boolean(facilitiesError) ||
+                    !selectedIds.some((id) =>
+                      facilityOptions.some((facility) => facility.id === id),
+                    )
+                  }
                   onClick={handleConfirmShare}>
                   Chia sẻ
                 </AppButton>

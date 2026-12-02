@@ -226,3 +226,55 @@
     height: 40px;
   }
 }
+
+/* Trạng thái đã kết nối */
+
+.two-factor-settings__method-info
+  .two-factor-settings__method-status--connected {
+  color: #52c41a;
+}
+
+/* Trạng thái không thể thao tác */
+
+.two-factor-settings__method:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.two-factor-settings__method:disabled:hover {
+  border-color: #bfbfbf;
+  background: #ffffff;
+}
+
+/* Lỗi tải dữ liệu */
+
+.two-factor-settings__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: #ff4d4f;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.two-factor-settings__error button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-primary, #f26d21);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.two-factor-settings__error button:hover {
+  text-decoration: underline;
+}
+
+.two-factor-settings__error button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

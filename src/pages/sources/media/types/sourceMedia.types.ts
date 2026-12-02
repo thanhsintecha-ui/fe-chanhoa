@@ -21,17 +21,48 @@ export interface MediaResolutionItem {
 
 // Dữ liệu media của nguồn thông tin
 export interface SourceMediaItem extends MediaItem {
+  // Phạm vi quản lý
+  facilityId?: string | null;
+  organizationId?: string | null;
+  categoryId?: string | null;
+
+  // Thông tin Media
   fileName: string;
   contentType?: SourceMediaContentType;
+  contentValue?: string;
   duration: string;
+  durationSeconds?: number | null;
+  frequencyHz?: number | null;
   detailSizeLabel: string;
   attachmentOrLink: string;
+
+  // Thông tin người tạo
+  createdById?: string | null;
+  updatedAt?: string | null;
+
+  // Thông tin phê duyệt
+  approvalStatus?: string;
   approvedBy: string;
+  approvedById?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+
+  // Thông tin từ chối
+  rejectedBy?: string | null;
+  rejectedByName?: string | null;
+  rejectedAt?: string | null;
+  rejectionReason?: string;
+
+  // Thông tin chia sẻ
   sharedArea: string;
   sharedFacilityIds?: string[];
-  rejectionReason?: string;
+  sharedFacilityNames?: string[];
+
+  // Thông tin xử lý Media
   processingNote?: string;
   resolutions: MediaResolutionItem[];
+  hlsProcessingStatus?: string | null;
+  hlsPlaybackUrl?: string | null;
 }
 
 // Dữ liệu form thêm / sửa media
@@ -41,6 +72,7 @@ export interface SourceMediaFormValues {
   contentType: SourceMediaContentType;
   contentValue?: string;
   file?: File | null;
+  fileType?: "Image" | "Audio" | "Video";
 }
 
 // Mức độ ưu tiên bản tin

@@ -40,7 +40,7 @@ function FacilitiesPage() {
     error,
   } = useFacilityContext();
   const { setActions } = useActionPanel();
-  const { activeTab, changeTab, resetTab } = useFacilityTabs();
+  const { activeTab, changeTab } = useFacilityTabs();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const facilityIdFromUrl = searchParams.get("facilityId");
@@ -165,7 +165,6 @@ function FacilitiesPage() {
     setOpenDeleteMedia(false);
     setShareOpen(false);
   };
-
   const handleSelectFacility = (facility: Facility) => {
     setSelectedFacilityId(facility.id);
 
@@ -173,7 +172,6 @@ function FacilitiesPage() {
       const next = new URLSearchParams(previous);
 
       next.set("facilityId", facility.id);
-      next.delete("tab");
 
       return next;
     });

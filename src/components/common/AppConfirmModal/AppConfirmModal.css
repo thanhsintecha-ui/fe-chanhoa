@@ -1,11 +1,13 @@
 .app-confirm-modal {
   --confirm-success: #0eab00;
   --confirm-danger: #ff4444;
-  --confirm-primary: var(--color-primary);
+  --confirm-primary: var(--color-primary, #f26d21);
   --confirm-text-color: #4d4d4d;
   --confirm-description-color: #666666;
   --confirm-button-shadow: 0 0 6px #e7e9f2;
 }
+
+/* Modal variants */
 
 .app-confirm-modal--success {
   --confirm-icon-color: var(--confirm-success);
@@ -24,6 +26,14 @@
   --confirm-button-color: var(--confirm-primary);
   --confirm-cancel-color: var(--confirm-primary);
 }
+
+.app-confirm-modal--security {
+  --confirm-icon-color: var(--confirm-primary);
+  --confirm-button-color: var(--confirm-primary);
+  --confirm-cancel-color: var(--confirm-primary);
+}
+
+/* Modal container */
 
 .ant-modal.app-modal.app-confirm-modal {
   max-width: calc(100vw - 32px);
@@ -56,16 +66,21 @@
   padding: 50px 40px 0;
 }
 
+/* Modal icon */
+
 .app-confirm-modal__icon {
   position: absolute;
   z-index: 2;
   top: -46px;
   left: 50%;
+
   display: flex;
   align-items: center;
   justify-content: center;
+
   width: 76px;
   height: 76px;
+
   transform: translateX(-50%);
   border-radius: 50%;
   background: var(--confirm-icon-color);
@@ -78,20 +93,25 @@
   color: #ffffff;
 }
 
+/* Modal content */
+
 .app-confirm-modal__content {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+
   width: 100%;
   max-width: 420px;
   margin: 0 auto;
   gap: 11px;
+
   text-align: center;
 }
 
 .app-confirm-modal__title {
   margin: 0;
+
   color: var(--confirm-text-color);
   font-size: 20px;
   font-weight: 700;
@@ -101,6 +121,7 @@
 
 .app-confirm-modal__description {
   margin: 0;
+
   color: var(--confirm-description-color);
   font-size: 14px;
   font-weight: 400;
@@ -108,13 +129,17 @@
   text-align: center;
 }
 
+/* Modal footer */
+
 .ant-modal.app-modal.app-confirm-modal .ant-modal-footer {
   position: absolute;
   right: 0;
   bottom: 24px;
   left: 0;
+
   display: flex;
   justify-content: center;
+
   margin: 0;
   padding: 0;
   border: none;
@@ -131,8 +156,10 @@
   width: 120px;
   height: 44px;
   padding: 10px 24px;
+
   border-radius: 8px;
   box-shadow: var(--confirm-button-shadow);
+
   font-size: 16px;
   font-weight: 700;
 }
@@ -153,6 +180,125 @@
   opacity: 0.9;
 }
 
+/* Security confirmation modal */
+
+.ant-modal.app-modal.app-confirm-modal--security .ant-modal-container {
+  width: 100%;
+  height: auto;
+  padding: 0;
+
+  border: none;
+  border-radius: 12px;
+  background: #ffffff;
+
+  box-shadow: 0 0 20px rgba(242, 109, 33, 0.3);
+}
+
+.ant-modal.app-modal.app-confirm-modal--security .ant-modal-content {
+  position: relative;
+
+  width: 100%;
+  height: auto;
+  padding: 0;
+
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.ant-modal.app-modal.app-confirm-modal--security .ant-modal-body {
+  width: 100%;
+  height: auto;
+  padding: 40px 40px 24px;
+
+  box-sizing: border-box;
+}
+
+.app-confirm-modal--security .app-confirm-modal__content {
+  align-items: flex-start;
+  justify-content: flex-start;
+
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  gap: 24px;
+
+  text-align: left;
+}
+
+.app-confirm-modal--security .app-confirm-modal__title {
+  width: 100%;
+  margin: 0;
+  padding-right: 12px;
+
+  color: var(--confirm-primary);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: left;
+
+  box-sizing: border-box;
+}
+
+.app-confirm-modal--security .app-confirm-modal__description {
+  width: 100%;
+  margin: 0;
+
+  color: var(--confirm-description-color);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  text-align: left;
+}
+
+.ant-modal.app-modal.app-confirm-modal--security .ant-modal-close {
+  top: 16px;
+  right: 16px;
+
+  color: #333333;
+}
+
+.ant-modal.app-modal.app-confirm-modal--security .ant-modal-footer {
+  position: static;
+
+  display: block;
+  width: 100%;
+
+  margin: 0;
+  padding: 0 40px 40px;
+
+  border: none;
+  box-sizing: border-box;
+}
+
+.app-confirm-modal--security .app-confirm-modal__actions {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+
+  gap: 12px;
+  width: 100%;
+}
+
+.app-confirm-modal--security .app-confirm-modal__actions .ant-btn {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 10px 16px;
+
+  border-radius: 8px;
+
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.app-confirm-modal--security .app-confirm-modal__actions .ant-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Responsive */
+
 @media (max-width: 540px) {
   .ant-modal.app-modal.app-confirm-modal .ant-modal-body {
     padding: 50px 20px 0;
@@ -164,5 +310,27 @@
 
   .app-confirm-modal__actions {
     gap: 12px;
+  }
+
+  .ant-modal.app-modal.app-confirm-modal--security .ant-modal-body {
+    padding: 32px 20px 24px;
+  }
+
+  .ant-modal.app-modal.app-confirm-modal--security .ant-modal-footer {
+    padding: 0 20px 24px;
+  }
+
+  .app-confirm-modal--security .app-confirm-modal__actions {
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
+
+  .app-confirm-modal--security .app-confirm-modal__title {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .app-confirm-modal--security .app-confirm-modal__actions .ant-btn {
+    padding: 10px 12px;
+    font-size: 14px;
   }
 }

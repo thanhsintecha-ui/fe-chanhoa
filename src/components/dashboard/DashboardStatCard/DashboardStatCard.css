@@ -10,7 +10,10 @@
 
 .stat-card--clickable {
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
 }
 
 .stat-card--clickable:hover {
@@ -73,12 +76,32 @@
 .stat-card__inner {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 42px;
+  grid-template-rows: minmax(0, 1fr) 68px;
   width: 100%;
   height: 100%;
   overflow: hidden;
 }
+.stat-card__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.stat-card__subtitle {
+  color: #ffffff;
+
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+
+  text-align: center;
+}
 .stat-card__bg-icon {
   position: absolute;
   top: 8px;
@@ -148,17 +171,48 @@
 .stat-card__title {
   position: relative;
   z-index: 1;
-  display: grid;
-  place-items: center;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 16px;
+
   background: #ffffff33;
+
   font-size: 18px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.54px;
   text-align: center;
   color: #ffffff;
+}
+
+.stat-card__title--clickable {
+  padding: 0 40px;
+}
+
+.stat-card__label {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.stat-card__arrow {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+
+  transform: translateY(-50%);
+
+  font-size: 18px;
+  color: #ffffff;
+
+  transition: transform 0.2s ease;
+}
+
+.stat-card--clickable:hover .stat-card__arrow {
+  transform: translate(3px, -50%);
 }
 
 @media (max-width: 768px) {

@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Checkbox, Empty, Input, message } from "antd";
-import { Image as ImageIcon, Play, Plus, Search, X } from "lucide-react";
+import { Checkbox, Empty, Input, message, Spin } from "antd";
+
+import {
+  Image as ImageIcon,
+  Play,
+  Plus,
+  Search,
+  Music,
+  Film,
+} from "lucide-react";
+
+import useMediaStream from "../../../hook/useMediaStream";
 
 import AppModal from "../../common/AppModal";
 import AppButton from "../../common/AppButton";
@@ -23,14 +33,22 @@ export interface PlaylistPickableSource {
   thumbnail?: string;
   createdBy?: string;
   createdAt?: string;
+
+  mediaSourceType?: number;
 }
 
 interface PlaylistSourcePickerModalProps {
   open: boolean;
   sources: PlaylistPickableSource[];
   selectedSources: PlaylistFormSource[];
+
+  loading?: boolean;
+  allowTemplates?: boolean;
+  categorySupported?: boolean;
+
   onConfirm: (sources: PlaylistFormSource[]) => void;
   onCancel: () => void;
+  onPreviewSource?: (source: PlaylistFormSource) => void;
 }
 
 type SourceFilter = "media" | "template";
@@ -52,9 +70,8 @@ const DEFAULT_MEDIA_TYPES: MediaType[] = ["video", "audio", "image"];
 function getSourceKey(
   source: Pick<PlaylistPickableSource, "sourceType" | "sourceId">,
 ): string {
-  return `${source.sourceType}-${source.sourceId}`;
+  return `${source.sourceType}-${source.sourceId}`.toLowerCase();
 }
-
 function createEntry(source: PlaylistPickableSource): PlaylistFormSource {
   return {
     id: getSourceKey(source),
@@ -68,11 +85,10 @@ function createEntry(source: PlaylistPickableSource): PlaylistFormSource {
 }
 
 function isValidDuration(value: string): boolean {
-  const match = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(value);
+  const match = /^(\d{1,3}):([0-5]\d):([0-5]\d)$/.exec(value.trim());
 
   return Boolean(match);
 }
-
 function formatDate(value?: string): string {
   if (!value) return "-";
 
@@ -99,13 +115,63 @@ function getMediaLabel(source: PlaylistPickableSource) {
       return "Media";
   }
 }
+function PlaylistSourceThumbnail({
+  source,
+}: {
+  source: PlaylistPickableSource;
+}) {
+  const isFileImage =
+    source.sourceType === "media" &&
+    source.mediaType === "image" &&
+    source.mediaSourceType === 0;
+
+  const { url, loading } = useMediaStream(source.sourceId, isFileImage);
+
+  const imageUrl = isFileImage ? url : source.thumbnail;
+
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
+
+  if (loading) {
+    return (
+      <div className="playlist-source-card__placeholder">
+        <Spin />
+      </div>
+    );
+  }
+
+  if (imageUrl && !failed) {
+    return (
+      <img src={imageUrl} alt={source.name} onError={() => setFailed(true)} />
+    );
+  }
+
+  return (
+    <div className="playlist-source-card__placeholder">
+      {source.mediaType === "audio" ? (
+        <Music size={36} />
+      ) : source.mediaType === "video" ? (
+        <Film size={36} />
+      ) : (
+        <ImageIcon size={36} />
+      )}
+    </div>
+  );
+}
 
 function PlaylistSourcePickerModal({
   open,
   sources,
   selectedSources,
+  loading = false,
+  allowTemplates = true,
+  categorySupported = true,
   onConfirm,
   onCancel,
+  onPreviewSource,
 }: PlaylistSourcePickerModalProps) {
   const [sourceType, setSourceType] = useState<SourceFilter>("media");
 
@@ -165,7 +231,10 @@ function PlaylistSourcePickerModal({
     const keyword = availableKeyword.trim().toLowerCase();
 
     return sources.filter((source) => {
-      if (source.sourceType !== sourceType) {
+      if (
+        source.sourceType !== sourceType ||
+        (!allowTemplates && source.sourceType === "template")
+      ) {
         return false;
       }
 
@@ -173,7 +242,11 @@ function PlaylistSourcePickerModal({
         return false;
       }
 
-      if (category !== "all" && source.category !== category) {
+      if (
+        categorySupported &&
+        category !== "all" &&
+        source.category !== category
+      ) {
         return false;
       }
 
@@ -198,6 +271,8 @@ function PlaylistSourcePickerModal({
     mediaTypes,
     availableKeyword,
     pickedSources,
+    allowTemplates,
+    categorySupported,
   ]);
 
   const filteredPickedSources = useMemo(() => {
@@ -248,17 +323,38 @@ function PlaylistSourcePickerModal({
   };
 
   const handlePreview = (source: PlaylistFormSource) => {
-    message.info(`Chưa có dữ liệu phát thử cho nguồn: ${source.name}`);
-  };
+    if (onPreviewSource) {
+      onPreviewSource(source);
+      return;
+    }
 
+    message.info("Chức năng nghe thử chưa được tích hợp.");
+  };
   const handleConfirm = () => {
-    if (category === "all") {
+    if (loading) return;
+
+    if (categorySupported && category === "all") {
       message.warning("Vui lòng chọn lĩnh vực");
       return;
     }
 
     if (pickedSources.length === 0) {
       message.warning("Vui lòng chọn ít nhất một nguồn thông tin");
+      return;
+    }
+
+    if (
+      !allowTemplates &&
+      pickedSources.some((source) => source.sourceType === "template")
+    ) {
+      message.warning("Hiện tại chỉ hỗ trợ nguồn Media");
+      return;
+    }
+
+    const sourceKeys = pickedSources.map(getSourceKey);
+
+    if (new Set(sourceKeys).size !== sourceKeys.length) {
+      message.warning("Danh sách chứa nguồn thông tin bị trùng");
       return;
     }
 
@@ -276,10 +372,16 @@ function PlaylistSourcePickerModal({
       setDurationErrors(errors);
 
       message.warning("Thời lượng phải có định dạng HH:MM:SS");
+
       return;
     }
 
-    onConfirm(pickedSources);
+    onConfirm(
+      pickedSources.map((source) => ({
+        ...source,
+        duration: source.duration.trim(),
+      })),
+    );
   };
 
   return (
@@ -301,13 +403,19 @@ function PlaylistSourcePickerModal({
                 setSourceType(value as SourceFilter);
                 setCategory("all");
               }}
-              options={sourceTypeOptions}
+              options={
+                allowTemplates
+                  ? sourceTypeOptions
+                  : sourceTypeOptions.filter(
+                      (option) => option.value === "media",
+                    )
+              }
             />
           </div>
-
           <div className="playlist-source-picker__field">
             <label>
-              Lĩnh vực <span className="required">*</span>
+              Lĩnh vực{" "}
+              {categorySupported && <span className="required">*</span>}
             </label>
 
             <AppSelect
@@ -315,6 +423,7 @@ function PlaylistSourcePickerModal({
               value={category}
               onChange={setCategory}
               options={categoryOptions}
+              disabled={!categorySupported}
             />
           </div>
         </div>
@@ -343,20 +452,19 @@ function PlaylistSourcePickerModal({
             />
 
             <div className="playlist-source-picker__cards">
-              {availableSources.length > 0 ? (
+              {loading ? (
+                <div className="playlist-source-picker__empty">
+                  <Spin tip="Đang tải nguồn thông tin...">
+                    <div style={{ minHeight: 80, minWidth: 180 }} />
+                  </Spin>
+                </div>
+              ) : availableSources.length > 0 ? (
                 availableSources.map((source) => (
                   <article
                     key={getSourceKey(source)}
                     className="playlist-source-card">
                     <div className="playlist-source-card__image">
-                      {source.thumbnail ? (
-                        <img src={source.thumbnail} alt={source.name} />
-                      ) : (
-                        <div className="playlist-source-card__placeholder">
-                          <ImageIcon size={36} />
-                        </div>
-                      )}
-
+                      <PlaylistSourceThumbnail source={source} />
                       <button
                         type="button"
                         className="playlist-source-card__add"
@@ -365,10 +473,14 @@ function PlaylistSourcePickerModal({
                         <Plus size={18} />
                       </button>
 
-                      {source.mediaType === "video" && (
-                        <span className="playlist-source-card__play">
+                      {source.sourceType === "media" && (
+                        <button
+                          type="button"
+                          className="playlist-source-card__play"
+                          title="Nghe thử"
+                          onClick={() => handlePreview(createEntry(source))}>
                           <Play size={17} fill="currentColor" />
-                        </span>
+                        </button>
                       )}
                     </div>
 
@@ -480,16 +592,20 @@ function PlaylistSourcePickerModal({
           </section>
         </div>
 
-        <p className="playlist-source-picker__required-note">
-          <span>*</span> là những trường thông tin bắt buộc
-        </p>
+        {categorySupported && (
+          <p className="playlist-source-picker__required-note">
+            <span>*</span> là những trường thông tin bắt buộc
+          </p>
+        )}
 
         <div className="playlist-source-picker__footer">
           <AppButton variant="outline" onClick={onCancel}>
             Hủy bỏ
           </AppButton>
 
-          <AppButton onClick={handleConfirm}>Lưu thay đổi</AppButton>
+          <AppButton onClick={handleConfirm} disabled={loading}>
+            Lưu thay đổi
+          </AppButton>
         </div>
       </div>
     </AppModal>

@@ -10,34 +10,33 @@ export type PlaylistPlayMode = "random" | "sequential";
 export type PlaylistUsageStatus = "in_use" | "unused";
 
 /**
- * Loại bản tin của danh sách phát (theo Figma: "bản tin phát thanh" / "bản tin điện tử").
- * [CẦN XÁC NHẬN] Quy tắc xác định loại bản tin chưa có trong SRS. Tạm thời:
- * chỉ gồm media âm thanh -> phát thanh, còn lại -> điện tử (xem sourcePlaylists.store.ts).
+ * Loại bản tin của danh sách phát.
+ * Quy tắc xác định loại bản tin chưa được Backend xác nhận.
  */
 export type PlaylistNewsType = "radio" | "electronic";
 
 /** Một nguồn phát nằm trong danh sách phát. */
 export interface PlaylistEntry {
-  /** Khóa duy nhất của phần tử trong playlist (một nguồn có thể có id khác nhau theo lần thêm). */
   id: string;
   sourceId: string;
   sourceType: PlaylistSourceType;
   name: string;
-  /** Thời lượng phát dạng HH:mm:ss */
   duration: string;
   mediaType?: SourceMediaType;
   thumbnail?: string;
 }
 
+/** Dữ liệu danh sách phát từ API. */
 export interface SourcePlaylistItem {
   id: string;
+  facilityId: string;
+  organizationId: string;
   name: string;
   category: string;
   newsType: PlaylistNewsType;
   playMode: PlaylistPlayMode;
   description: string;
   createdBy: string;
-  /** Định dạng hiển thị: DD/MM/YYYY HH:mm:ss */
   createdAt: string;
   usageStatus: PlaylistUsageStatus;
   entries: PlaylistEntry[];
@@ -52,7 +51,7 @@ export interface SourcePlaylistFormValues {
   entries: PlaylistEntry[];
 }
 
-/** Nguồn có thể chọn để thêm vào danh sách phát (media đã duyệt hoặc bản mẫu). */
+/** Nguồn có thể chọn để thêm vào danh sách phát. */
 export interface PlaylistPickableSource {
   sourceId: string;
   sourceType: PlaylistSourceType;
@@ -64,4 +63,3 @@ export interface PlaylistPickableSource {
   createdBy: string;
   createdAt: string;
 }
-

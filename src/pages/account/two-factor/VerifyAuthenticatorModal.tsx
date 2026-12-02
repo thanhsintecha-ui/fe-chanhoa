@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Input } from "antd";
 
 import AppModal from "../../../components/common/AppModal";
@@ -23,10 +23,25 @@ function VerifyAuthenticatorModal({
 }: VerifyAuthenticatorModalProps) {
   const [code, setCode] = useState("");
 
+  const isValidCode = /^\d{6}$/.test(code);
+
+  // Xóa mã xác thực khi popup đóng.
+  useEffect(() => {
+    if (!open) {
+      setCode("");
+    }
+  }, [open]);
+
+  // Chỉ nhận tối đa 6 chữ số.
   const handleChange = (value: string) => {
-    setCode(value.replace(/\D/g, "").slice(0, 6));
+    if (!open || loading) return;
+
+    const normalizedCode = value.replace(/\D/g, "").slice(0, 6);
+
+    setCode(normalizedCode);
   };
 
+  // Đóng popup và hủy thiết lập.
   const handleCancel = () => {
     if (loading) return;
 
@@ -34,15 +49,19 @@ function VerifyAuthenticatorModal({
     onCancel();
   };
 
+  // Quay lại popup thiết lập QR.
   const handleBack = () => {
-    if (loading) return;
+    if (!open || loading) return;
 
     setCode("");
     onBack();
   };
 
+  // Gửi mã OTP cho component cha xử lý.
   const handleConfirm = () => {
-    if (code.length !== 6 || loading) return;
+    if (!open || loading || !isValidCode) {
+      return;
+    }
 
     onConfirm(code);
   };
@@ -53,7 +72,10 @@ function VerifyAuthenticatorModal({
       onCancel={handleCancel}
       footer={null}
       width={650}
+      centered
       closable={!loading}
+      keyboard={!loading}
+      maskClosable={false}
       className="verify-authenticator-modal">
       <h2>Thiết lập xác thực hai bước qua ứng dụng</h2>
 
@@ -84,9 +106,10 @@ function VerifyAuthenticatorModal({
           variant="primary"
           width="100%"
           height={52}
-          disabled={code.length !== 6 || loading}
+          loading={loading}
+          disabled={!isValidCode || loading}
           onClick={handleConfirm}>
-          {loading ? "Đang xác nhận..." : "Xác nhận"}
+          Xác nhận
         </AppButton>
       </div>
     </AppModal>

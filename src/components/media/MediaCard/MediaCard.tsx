@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Checkbox } from "antd";
+import { Checkbox, Spin } from "antd";
 
 import {
   EllipsisVertical,
@@ -11,7 +11,7 @@ import {
 
 import AppStatusTag from "../../common/AppStatusTag";
 import MediaActionMenu from "../MediaActionMenu/MediaActionMenu";
-
+import useMediaStream from "../../../hook/useMediaStream";
 import type {
   MediaAction,
   MediaMenuVariant,
@@ -83,8 +83,18 @@ function MediaCard<T extends MediaItem>({
   const isVideo = media.type === "video";
   const isAudio = media.type === "audio";
 
+  const isFile = media.sourceType === 0 || media.contentType === "file";
+
+  const shouldLoadImage = isImage && isFile;
+  const { url: streamUrl, loading: streamLoading } = useMediaStream(
+    media.id,
+    shouldLoadImage,
+  );
+
   const imageUrl =
-    media.thumbnail || (isImage ? media.sourceUrl || media.url : undefined);
+    isImage && isFile
+      ? streamUrl
+      : media.thumbnail || (isImage ? media.sourceUrl || media.url : undefined);
 
   useEffect(() => {
     setImageError(false);
@@ -199,11 +209,16 @@ function MediaCard<T extends MediaItem>({
         .filter(Boolean)
         .join(" ")}>
       <div className="media-card__thumbnail">
-        {showImage ? (
+        {streamLoading ? (
+          <div className="media-card__placeholder">
+            <Spin size="small" />
+          </div>
+        ) : showImage ? (
           <img
             src={imageUrl}
             alt={media.title}
             className="media-card__image"
+            loading="lazy"
             onError={() => setImageError(true)}
           />
         ) : (

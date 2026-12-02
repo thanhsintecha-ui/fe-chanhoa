@@ -4,25 +4,77 @@
   --card-cyan: linear-gradient(118.61deg, #b2e1fc 0%, #10c6d4 100%);
   --card-blue: linear-gradient(118.61deg, #83daff 0%, #80adf1 100%);
 
-  display: grid;
-  grid-template-rows: auto auto minmax(400px, 1fr);
-  gap: 16px;
+  position: relative;
+
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
 
   width: 100%;
   min-width: 0;
   min-height: 100%;
 
+  padding: 24px;
+  background: #ffffff;
+  border-radius: 16px;
+  box-sizing: border-box;
+
   font-family: var(--font-family);
 }
 
+/* Layout nội dung Dashboard */
+
+.dashboard-page > .dashboard-spin {
+  display: grid;
+  flex: 1 1 auto;
+
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(400px, 1fr);
+
+  gap: 28px;
+
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Trạng thái tải dữ liệu */
+
+.dashboard-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1100;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: inherit;
+
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Khu vực thẻ thống kê */
+
 .dashboard-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 233px)) minmax(0, 1fr);
+
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr))
+    minmax(0, 2.9fr);
+
   gap: 24px;
 
   width: 100%;
   min-width: 0;
 }
+
+/* Bộ lọc trạng thái */
 
 .dashboard-filter {
   display: flex;
@@ -37,7 +89,7 @@
   color: var(--color-primary);
   font-size: 16px;
   font-weight: 600;
-  line-height: 100%;
+  line-height: 22px;
 }
 
 .dashboard-filter__select {
@@ -54,15 +106,15 @@
   font-family: var(--font-family);
   font-size: 14px;
   font-weight: 400;
-  line-height: 100%;
-  letter-spacing: 0;
 }
 
 .dashboard-filter__select .ant-select-arrow {
   color: var(--color-primary);
 }
 
-@media (max-width: 1500px) {
+/* Responsive */
+
+@media (max-width: 1200px) {
   .dashboard-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
@@ -70,6 +122,15 @@
 }
 
 @media (max-width: 768px) {
+  .dashboard-page {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .dashboard-page > .dashboard-spin {
+    gap: 20px;
+  }
+
   .dashboard-stats {
     gap: 16px;
   }
@@ -77,12 +138,16 @@
 
 @media (max-width: 576px) {
   .dashboard-page {
+    padding: 12px;
+  }
+
+  .dashboard-page > .dashboard-spin {
     grid-template-rows: auto auto minmax(320px, 1fr);
+    gap: 16px;
   }
 
   .dashboard-stats {
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
   }
 
   .dashboard-filter {

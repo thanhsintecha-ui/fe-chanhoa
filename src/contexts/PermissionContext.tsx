@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { authStorage } from "../utils/authStorage";
+import { authStorage, AUTH_SESSION_CHANGED_EVENT } from "../utils/authStorage";
+
 import { getCurrentUserPermissions } from "../utils/permission";
 
 interface PermissionContextType {
@@ -33,11 +34,9 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Mỗi lần tải hoặc xóa quyền sẽ thay đổi mã yêu cầu.
   const requestIdRef = useRef(0);
 
   const clearPermissions = useCallback(() => {
-    // Vô hiệu hóa kết quả của các yêu cầu đang chạy
     requestIdRef.current += 1;
 
     setPermissions([]);
@@ -47,62 +46,63 @@ export function PermissionProvider({ children }: PermissionProviderProps) {
 
   const refreshPermissions = useCallback(async () => {
     const requestId = ++requestIdRef.current;
-    const accessToken = authStorage.getAccessToken();
+    const sessionVersion = authStorage.getSessionVersion();
 
-    // Không có token thì xóa quyền
-    if (!accessToken) {
+    if (!authStorage.isAuthenticated()) {
       setPermissions([]);
       setError(null);
       setLoading(false);
       return;
     }
 
-    // Xóa quyền cũ ngay khi bắt đầu tải phiên mới
     setPermissions([]);
     setLoading(true);
     setError(null);
 
+    const isCurrentRequest = () =>
+      requestId === requestIdRef.current &&
+      sessionVersion === authStorage.getSessionVersion();
+
     try {
       const result = await getCurrentUserPermissions();
 
-      // Bỏ qua nếu đã có yêu cầu mới hoặc token đã thay đổi
-      if (
-        requestId !== requestIdRef.current ||
-        authStorage.getAccessToken() !== accessToken
-      ) {
-        return;
-      }
+      if (!isCurrentRequest()) return;
 
       setPermissions(result);
     } catch (err) {
-      if (
-        requestId !== requestIdRef.current ||
-        authStorage.getAccessToken() !== accessToken
-      ) {
-        return;
-      }
+      if (!isCurrentRequest()) return;
 
       setPermissions([]);
+
       setError(
         err instanceof Error ? err.message : "Không thể tải quyền truy cập.",
       );
     } finally {
-      if (
-        requestId === requestIdRef.current &&
-        authStorage.getAccessToken() === accessToken
-      ) {
+      if (isCurrentRequest()) {
         setLoading(false);
       }
     }
   }, []);
 
   useEffect(() => {
+    const handleSessionChanged = () => {
+      clearPermissions();
+      void refreshPermissions();
+    };
+
+    window.addEventListener(AUTH_SESSION_CHANGED_EVENT, handleSessionChanged);
+
     void refreshPermissions();
 
     return () => {
       requestIdRef.current += 1;
+
+      window.removeEventListener(
+        AUTH_SESSION_CHANGED_EVENT,
+        handleSessionChanged,
+      );
     };
-  }, [refreshPermissions]);
+  }, [clearPermissions, refreshPermissions]);
 
   const hasPermission = useCallback(
     (permission: string): boolean => {

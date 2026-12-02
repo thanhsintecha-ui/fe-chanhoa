@@ -41,97 +41,6 @@ interface MediaBroadcastListProps {
   onView?: (item: BroadcastItem) => void;
 }
 
-const demoBroadcasts: BroadcastItem[] = [
-  {
-    id: "1",
-    name: "Khám phá Hội An - Bản tin số 01",
-    type: "Tin ưu tiên",
-    approvalStatus: "Chờ duyệt",
-    playStatus: "-",
-    startDate: null,
-    endDate: null,
-    broadcastTime: "-",
-    location: "TP. Hồ Chí Minh",
-  },
-  {
-    id: "2",
-    name: "Khám phá Hội An - Bản tin số 02",
-    type: "Tin ưu tiên",
-    approvalStatus: "Đang hoạt động",
-    playStatus: "Đang phát",
-    startDate: "2022-03-02",
-    endDate: "2022-03-02",
-    broadcastTime: "12:00 - 12:15",
-    location: "TP. Hồ Chí Minh",
-  },
-  {
-    id: "3",
-    name: "Khám phá Hội An - Bản tin số 03",
-    type: "Tin thường",
-    approvalStatus: "Từ chối duyệt",
-    playStatus: "-",
-    startDate: "2022-03-01",
-    endDate: "2022-03-03",
-    broadcastTime: "10:00 - 15:15",
-    location: "Thủ Đức, Bình Thạnh",
-  },
-  {
-    id: "4",
-    name: "Khám phá Hội An - Bản tin số 04",
-    type: "Tin thường",
-    approvalStatus: "Đã duyệt",
-    playStatus: "Tạm ngưng",
-    startDate: "2022-03-01",
-    endDate: "2022-03-03",
-    broadcastTime: "10:00 - 15:15",
-    location: "Thủ Đức, Bình Thạnh",
-  },
-  {
-    id: "5",
-    name: "Khám phá Hội An - Bản tin số 05",
-    type: "Tin thường",
-    approvalStatus: "Đã duyệt",
-    playStatus: "Chờ phát",
-    startDate: "2022-03-01",
-    endDate: "2022-03-03",
-    broadcastTime: "10:00 - 15:15",
-    location: "Thủ Đức, Bình Thạnh",
-  },
-  {
-    id: "6",
-    name: "Khám phá Hội An - Bản tin số 06",
-    type: "Tin ưu tiên",
-    approvalStatus: "Đã duyệt",
-    playStatus: "Đã kết thúc",
-    startDate: "2022-03-02",
-    endDate: "2022-03-02",
-    broadcastTime: "12:00 - 12:15",
-    location: "Thủ Đức, Bình Thạnh",
-  },
-  {
-    id: "7",
-    name: "Khám phá Hội An - Bản tin số 07",
-    type: "Tin thường",
-    approvalStatus: "Chờ duyệt",
-    playStatus: "-",
-    startDate: "2022-03-01",
-    endDate: "2022-03-03",
-    broadcastTime: "10:00 - 15:15",
-    location: "Thủ Đức, Bình Thạnh",
-  },
-  {
-    id: "8",
-    name: "Khám phá Hội An - Bản tin số 08",
-    type: "Tin thường",
-    approvalStatus: "Đã duyệt",
-    playStatus: "Chưa phát",
-    startDate: "2022-03-01",
-    endDate: "2022-03-03",
-    broadcastTime: "10:00 - 15:15",
-    location: "Thủ Đức, Bình Thạnh",
-  },
-];
-
 const PAGE_SIZE = 10;
 
 function getStatusVariant(status: string): AppStatusVariant {
@@ -170,7 +79,7 @@ function MediaBroadcastList({
   onView,
 }: MediaBroadcastListProps) {
   // Không có data: giữ demo cũ của Facility. data=[]: hiển thị danh sách rỗng.
-  const broadcasts = data ?? demoBroadcasts;
+  const broadcasts = data ?? [];
 
   const [type, setType] = useState("all");
   const [approval, setApproval] = useState("all");

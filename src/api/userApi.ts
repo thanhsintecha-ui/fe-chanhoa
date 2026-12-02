@@ -84,6 +84,19 @@ export const userApi = {
 
     return response.data.data;
   },
+  getById: async (id: string): Promise<UserDto> => {
+    const response = await axiosInstance.get<ApiResponse<UserDto>>(
+      `/Users/${id}`,
+    );
+
+    if (!response.data.success || !response.data.data) {
+      throw new Error(
+        response.data.message || "Không thể tải thông tin tài khoản.",
+      );
+    }
+
+    return response.data.data;
+  },
   create: async (data: CreateUserDto): Promise<void> => {
     const response = await axiosInstance.post<ApiResponse<unknown>>(
       "/Users",

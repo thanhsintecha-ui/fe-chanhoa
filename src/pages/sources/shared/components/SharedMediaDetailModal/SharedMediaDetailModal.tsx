@@ -91,9 +91,7 @@ function SharedMediaDetailModal({
             </div>
 
             <div className="shared-media-detail__field">
-              <span className="shared-media-detail__label">
-                Cơ sở chia sẻ:
-              </span>
+              <span className="shared-media-detail__label">Cơ sở chia sẻ:</span>
               <span className="shared-media-detail__value">
                 {item.sharedFacility}
               </span>

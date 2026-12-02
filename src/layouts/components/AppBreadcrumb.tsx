@@ -15,6 +15,9 @@ import {
 import { ROUTES, SYSTEM_ROUTES } from "../../constants/route.constants";
 import { useFacilityContext } from "../../contexts/FacilityContext";
 import { getBroadcastBreadcrumbs } from "../../config/breadcrumbs/broadcastBreadcrumb";
+import { getDashboardBreadcrumbs } from "../../config/breadcrumbs/dashboardBreadcrumb";
+import { getFacilityBreadcrumbs } from "../../config/breadcrumbs/facilityBreadcrumb";
+import { getSourceBreadcrumbs } from "../../config/breadcrumbs/sourceBreadcrumb";
 
 import "../MainLayout.css";
 
@@ -30,17 +33,17 @@ const breadcrumbs: Record<string, BreadcrumbConfig> = {
   },
 
   [ROUTES.FACILITIES]: {
-    label: "Cơ sở",
+    label: "Quản lý cơ sở",
     icon: <Network className="breadcrumb-icon" />,
   },
 
   [ROUTES.SOURCES]: {
-    label: "Nguồn thông tin",
+    label: "Quản lý thông tin",
     icon: <CloudDownload className="breadcrumb-icon" />,
   },
 
   [ROUTES.SOURCE_MEDIA]: {
-    label: "Nguồn media",
+    label: "Nguồn thông tin",
   },
 
   [ROUTES.SOURCE_SHARED]: {
@@ -104,11 +107,6 @@ const breadcrumbs: Record<string, BreadcrumbConfig> = {
 };
 
 const systemBreadcrumbs: Record<string, BreadcrumbConfig> = {
-  [SYSTEM_ROUTES.DASHBOARD]: {
-    label: "Tổng quan",
-    icon: <Command className="breadcrumb-icon" />,
-  },
-
   [SYSTEM_ROUTES.ORGANIZATIONS]: {
     label: "Tổ chức",
     icon: <Network className="breadcrumb-icon" />,
@@ -137,7 +135,10 @@ function AppBreadcrumb() {
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
 
-  const { selectedFacilityPath, setSelectedFacilityId } = useFacilityContext();
+  const { selectedFacilityPath } = useFacilityContext();
+
+  const selectedFacility =
+    selectedFacilityPath[selectedFacilityPath.length - 1];
 
   const segments = pathname.split("/").filter(Boolean);
 
@@ -173,15 +174,18 @@ function AppBreadcrumb() {
   if (segments.length === 0) {
     return null;
   }
-
-  const broadcastItems = getBroadcastBreadcrumbs(pathname, searchParams);
+  const customItems =
+    getDashboardBreadcrumbs(pathname) ??
+    getFacilityBreadcrumbs(pathname, selectedFacility?.facilityName) ??
+    getSourceBreadcrumbs(pathname) ??
+    getBroadcastBreadcrumbs(pathname, searchParams);
 
   const isFacilityTemplateRoute =
     segments[0] === ROUTES.FACILITIES.replace(/^\//, "") &&
     segments[2] === "templates";
 
   const items = segments.flatMap((segment, index) => {
-    if (broadcastItems) {
+    if (customItems) {
       return [];
     }
 
@@ -251,9 +255,9 @@ function AppBreadcrumb() {
     ];
   });
 
-  if (broadcastItems) {
-    broadcastItems.forEach((item, index) => {
-      const isLast = index === broadcastItems.length - 1;
+  if (customItems) {
+    customItems.forEach((item, index) => {
+      const isLast = index === customItems.length - 1;
 
       items.push({
         title: (
@@ -269,38 +273,6 @@ function AppBreadcrumb() {
                 className={isLast ? "breadcrumb-current" : "breadcrumb-parent"}>
                 {item.label}
               </span>
-            )}
-          </span>
-        ),
-      });
-    });
-  }
-
-  if (pathname === ROUTES.FACILITIES) {
-    selectedFacilityPath.forEach((facility, index) => {
-      const isLast = index === selectedFacilityPath.length - 1;
-
-      items.push({
-        title: (
-          <span className="breadcrumb-item">
-            {isLast ? (
-              <span className="breadcrumb-current">
-                {facility.facilityName}
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="breadcrumb-parent"
-                style={{
-                  padding: 0,
-                  border: "none",
-                  background: "transparent",
-                  font: "inherit",
-                  cursor: "pointer",
-                }}
-                onClick={() => setSelectedFacilityId(facility.id)}>
-                {facility.facilityName}
-              </button>
             )}
           </span>
         ),

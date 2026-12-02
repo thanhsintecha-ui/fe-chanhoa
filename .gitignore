@@ -10,6 +10,12 @@
 
 # Testing
 /coverage
+/test-results
+/playwright-report
+
+# Cache
+/.cache
+*.tsbuildinfo
 
 # Logs
 logs
@@ -21,6 +27,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 # Environment
+.env
 *.local
 .env.local
 .env.development.local
@@ -34,3 +41,6 @@ lerna-debug.log*
 .DS_Store
 *.suo
 *.ntvs*
+
+# Local archives
+*.zip

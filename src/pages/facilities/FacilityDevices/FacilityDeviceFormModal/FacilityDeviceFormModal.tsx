@@ -10,7 +10,6 @@ import AppButton from "../../../../components/common/AppButton";
 import type {
   FacilityDevice,
   FacilityDeviceFormValues,
-  DeviceLocationMode,
 } from "../../types/facilityDevice.types";
 
 import "./FacilityDeviceFormModal.css";

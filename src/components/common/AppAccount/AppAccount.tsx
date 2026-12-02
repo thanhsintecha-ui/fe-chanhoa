@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dropdown, message } from "antd";
 import type { MenuProps } from "antd";
 import { DownOutlined, UpOutlined } from "@ant-design/icons";
 import { LogOut, Settings } from "lucide-react";
 
-import { ROUTES } from "../../../constants/route.constants";
+import { ROUTES, SYSTEM_ROUTES } from "../../../constants/route.constants";
 import { authApi } from "../../../api/authApi";
 import type { AuthUser } from "../../../api/authApi";
 import { authStorage } from "../../../utils/authStorage";
@@ -24,6 +24,7 @@ function AppAccount({ showDetails = false }: AppAccountProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+  const loggingOutRef = useRef(false);
 
   // Lấy thông tin tài khoản từ Backend
   useEffect(() => {
@@ -57,27 +58,43 @@ function AppAccount({ showDetails = false }: AppAccountProps) {
   }, []);
 
   // Đăng xuất
-  const handleLogout = async () => {
-    if (loggingOut) return;
 
+  const handleLogout = async () => {
+    if (loggingOutRef.current) return;
+
+    loggingOutRef.current = true;
     setLoggingOut(true);
 
     try {
-      const refreshToken = authStorage.getRefreshToken();
+      const revoked = await authApi.logoutCurrentSession();
 
-      if (refreshToken) {
-        await authApi.logout(refreshToken);
+      if (authStorage.isAuthenticated()) return;
+
+      if (revoked) {
+        message.success("Đăng xuất thành công.");
+      } else {
+        message.warning(
+          "Đã đăng xuất trên thiết bị. Chưa xác nhận thu hồi phiên trên máy chủ.",
+        );
       }
-    } catch (error) {
-      console.error("Lỗi khi gọi API đăng xuất:", error);
-    } finally {
-      authStorage.clearTokens();
+    } catch {
+      if (authStorage.isAuthenticated()) return;
 
-      setUser(null);
-      setAccountOpen(false);
+      message.warning(
+        "Đã đăng xuất trên thiết bị. Không thể xác nhận đăng xuất trên máy chủ.",
+      );
+    } finally {
+      loggingOutRef.current = false;
       setLoggingOut(false);
 
-      navigate(ROUTES.LOGIN, { replace: true });
+      if (!authStorage.isAuthenticated()) {
+        setUser(null);
+        setAccountOpen(false);
+
+        navigate(ROUTES.LOGIN, {
+          replace: true,
+        });
+      }
     }
   };
 
@@ -91,7 +108,11 @@ function AppAccount({ showDetails = false }: AppAccountProps) {
         break;
 
       case "management":
-        navigate(ROUTES.DASHBOARD);
+        if (!user) break;
+
+        navigate(
+          user.isSuperAdmin ? SYSTEM_ROUTES.DASHBOARD : ROUTES.DASHBOARD,
+        );
         break;
 
       case "logout":
@@ -140,8 +161,10 @@ function AppAccount({ showDetails = false }: AppAccountProps) {
     {
       type: "divider",
     },
+
     {
       key: "management",
+      disabled: loading || !user || loggingOut,
       icon: (
         <span className="account-menu-icon-box">
           <Settings size={20} strokeWidth={2} />

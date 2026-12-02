@@ -24,58 +24,6 @@ interface MediaSharedFacilitiesProps {
   data?: SharedFacility[];
 }
 
-// Dữ liệu tạm cho Facility khi chưa truyền data từ API.
-const demoFacilities: SharedFacility[] = [
-  {
-    id: "1",
-    facilityName: "Cơ sở 1",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-  {
-    id: "2",
-    facilityName: "Cơ sở 2",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-  {
-    id: "3",
-    facilityName: "Cơ sở 3",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-  {
-    id: "4",
-    facilityName: "Cơ sở 4",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-  {
-    id: "5",
-    facilityName: "Cơ sở 6",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-  {
-    id: "6",
-    facilityName: "Cơ sở 7",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-  {
-    id: "7",
-    facilityName: "Cơ sở 89",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Chưa tiếp nhận",
-  },
-  {
-    id: "8",
-    facilityName: "Cơ sở 82",
-    sharedAt: "2021-07-25T19:00:00",
-    status: "Đã tiếp nhận",
-  },
-];
-
 const PAGE_SIZE = 10;
 
 const columns: ColumnsType<SharedFacility> = [
@@ -111,7 +59,7 @@ const columns: ColumnsType<SharedFacility> = [
 
 function MediaSharedFacilities({ mediaId, data }: MediaSharedFacilitiesProps) {
   // Chỉ dùng demo khi không truyền data; data=[] phải hiển thị danh sách rỗng.
-  const facilities = data ?? demoFacilities;
+  const facilities = data ?? [];
 
   const [dates, setDates] = useState<[Dayjs | null, Dayjs | null]>([
     null,

@@ -153,3 +153,61 @@
     min-height: 450px;
   }
 }
+/* Giới hạn kích thước layout Quản lý cơ sở */
+
+.facilities-page,
+.facilities-main,
+.facilities-content,
+.facilities-tree-wrapper {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.facilities-main {
+  min-height: 0;
+}
+
+.facilities-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Giữ nội dung trong khung trắng, ngoại trừ layout Media */
+
+.facilities-content:not(:has(.facility-media-layout)) {
+  overflow: auto;
+}
+
+.facilities-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Thanh chuyển tab */
+
+.facilities-main > .app-tabs {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Responsive theo chiều rộng vùng nội dung */
+
+.facilities-content {
+  container-type: inline-size;
+}
+
+@container (max-width: 650px) {
+  .facilities-content .app-filter__fields {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .facilities-content .app-filter__field {
+    flex: 1 1 100%;
+    width: 100% !important;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

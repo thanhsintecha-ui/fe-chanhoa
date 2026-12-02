@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Key } from "react";
 import { Form, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -16,14 +16,11 @@ import AppSelect from "../../../components/common/AppSelect";
 import AppTable from "../../../components/common/AppTable";
 import AppTableActions from "../../../components/common/AppTableActions";
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
-import { useFacility } from "../../../contexts/FacilityContext";
 
 import SourceNavigationTabs from "../components/SourceNavigationTabs";
 import SharedMediaDetailModal from "./components/SharedMediaDetailModal";
 import SharedMediaPreviewModal from "./components/SharedMediaPreviewModal";
-
 import { sharedMediaApi } from "../../../api/sharedMediaApi";
-import type { MediaApiItem } from "../../../api/mediaApi";
 import { mapMediaApiToSharedItem } from "./utils/sharedMediaMapper";
 import type { SharedMediaItem } from "./types/sourceShared.types";
 
@@ -32,15 +29,15 @@ import "./SourceSharedPage.css";
 function SourceSharedPage() {
   const [messageApi, contextHolder] = message.useMessage();
   const { setActions } = useActionPanel();
-  const { selectedFacilityId, selectedFacility, facilities } = useFacility();
-
-  const [rawMediaItems, setRawMediaItems] = useState<MediaApiItem[]>([]);
   const [sharedItems, setSharedItems] = useState<SharedMediaItem[]>([]);
   const [categoryOptions, setCategoryOptions] = useState<
     { label: string; value: string }[]
   >([{ label: "Tất cả", value: "all" }]);
 
   const [loading, setLoading] = useState<boolean>(false);
+  const actionLoadingRef = useRef(false);
+  const mountedRef = useRef(false);
+  const fetchRequestRef = useRef(0);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
 
   // Bộ lọc
@@ -56,54 +53,82 @@ function SourceSharedPage() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<SharedMediaItem | null>(null);
   const [previewItem, setPreviewItem] = useState<SharedMediaItem | null>(null);
+  const detailRequestRef = useRef(0);
 
   // Nạp danh sách media được chia sẻ từ API
   const fetchSharedMedia = useCallback(async () => {
+    const requestId = ++fetchRequestRef.current;
+
+    setLoading(true);
+
+    const isCurrentRequest = () =>
+      mountedRef.current && requestId === fetchRequestRef.current;
+
     try {
-      setLoading(true);
-      const res = await sharedMediaApi.getSharedMedia({
-        facilityId: selectedFacilityId || undefined,
-        organizationId: selectedFacility?.organizationId || undefined,
-      });
+      const items = await sharedMediaApi.getSharedMedia();
 
-      setRawMediaItems(res.items || []);
+      if (!isCurrentRequest()) return;
 
-      // Tạo map danh mục
-      const catMap = new Map<string, string>();
-      const dynamicCatOptions = [{ label: "Tất cả", value: "all" }];
+      if (!Array.isArray(items)) {
+        throw new Error("Dữ liệu nguồn tin được chia sẻ không hợp lệ.");
+      }
 
-      (res.categories || []).forEach((c) => {
-        catMap.set(c.id, c.categoryName);
-        dynamicCatOptions.push({
-          label: c.categoryName,
-          value: c.categoryName,
-        });
-      });
-      setCategoryOptions(dynamicCatOptions);
+      const mapped = items.map(mapMediaApiToSharedItem);
 
-      // Tạo map tên cơ sở
-      const facMap = new Map<string, string>();
-      (facilities || []).forEach((f) => {
-        facMap.set(f.id, f.facilityName);
-      });
+      const categories = [
+        ...new Set(
+          items
+            .map((item) => item.categoryName)
+            .filter(
+              (name): name is string =>
+                typeof name === "string" && name.trim() !== "",
+            ),
+        ),
+      ];
 
-      // Ánh xạ sang SharedMediaItem
-      const mapped = (res.items || []).map((item) =>
-        mapMediaApiToSharedItem(item, catMap, facMap),
-      );
+      setCategoryOptions([
+        { label: "Tất cả", value: "all" },
+        ...categories.map((name) => ({
+          label: name,
+          value: name,
+        })),
+      ]);
 
       setSharedItems(mapped);
+
+      setSelectedRowKeys((prev) =>
+        prev.filter((key) => mapped.some((item) => item.id === String(key))),
+      );
     } catch (error) {
-      console.error("Lỗi khi tải danh sách media được chia sẻ:", error);
-      messageApi.error("Không thể tải danh sách media được chia sẻ từ máy chủ");
+      if (!isCurrentRequest()) return;
+
+      console.error("Lỗi khi tải nguồn tin được chia sẻ:", error);
+
       setSharedItems([]);
+      setSelectedRowKeys([]);
+      setCategoryOptions([{ label: "Tất cả", value: "all" }]);
+
+      messageApi.error(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải danh sách nguồn tin được chia sẻ.",
+      );
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) {
+        setLoading(false);
+      }
     }
-  }, [selectedFacilityId, selectedFacility?.organizationId, facilities, messageApi]);
+  }, [messageApi]);
 
   useEffect(() => {
-    fetchSharedMedia();
+    mountedRef.current = true;
+
+    void fetchSharedMedia();
+
+    return () => {
+      mountedRef.current = false;
+      fetchRequestRef.current += 1;
+    };
   }, [fetchSharedMedia]);
 
   // Lọc danh sách media được chia sẻ
@@ -128,15 +153,29 @@ function SourceSharedPage() {
       return matchCategory && matchDate && matchKeyword;
     });
   }, [sharedItems, category, dateRange, keyword]);
-
+  const selectedPendingItems = useMemo(
+    () =>
+      sharedItems.filter(
+        (item) =>
+          selectedRowKeys.includes(item.id) && item.status === "Chờ tiếp nhận",
+      ),
+    [sharedItems, selectedRowKeys],
+  );
   const handleOpenAcceptModal = useCallback(() => {
+    if (actionLoadingRef.current) return;
+
     if (selectedRowKeys.length === 0) {
-      messageApi.warning("Vui lòng chọn nguồn tin cần tiếp nhận");
+      messageApi.warning("Vui lòng chọn nguồn tin cần tiếp nhận.");
       return;
     }
-    setAcceptModalOpen(true);
-  }, [selectedRowKeys.length, messageApi]);
 
+    if (selectedPendingItems.length === 0) {
+      messageApi.warning("Không có nguồn tin đang chờ tiếp nhận.");
+      return;
+    }
+
+    setAcceptModalOpen(true);
+  }, [selectedRowKeys.length, selectedPendingItems.length, messageApi]);
   const handleOpenDeleteModal = useCallback(() => {
     if (selectedRowKeys.length === 0) {
       messageApi.warning("Vui lòng chọn media được chia sẻ cần xóa");
@@ -144,6 +183,38 @@ function SourceSharedPage() {
     }
     setDeleteModalOpen(true);
   }, [selectedRowKeys.length, messageApi]);
+  const handleOpenSharedDetail = useCallback(
+    async (record: SharedMediaItem, mode: "detail" | "preview") => {
+      const requestId = ++detailRequestRef.current;
+
+      try {
+        const result = await sharedMediaApi.getById(record.id);
+
+        if (!mountedRef.current || requestId !== detailRequestRef.current) {
+          return;
+        }
+
+        const item = mapMediaApiToSharedItem(result);
+
+        if (mode === "detail") {
+          setDetailItem(item);
+        } else {
+          setPreviewItem(item);
+        }
+      } catch (error) {
+        if (!mountedRef.current || requestId !== detailRequestRef.current) {
+          return;
+        }
+
+        messageApi.error(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải chi tiết nguồn tin được chia sẻ.",
+        );
+      }
+    },
+    [messageApi],
+  );
 
   // Cấu hình thanh công cụ nổi bên phải (AppActionPanel)
   useEffect(() => {
@@ -152,7 +223,7 @@ function SourceSharedPage() {
         key: "accept-shared-media",
         icon: <Check color="#18B000" strokeWidth={2.5} />,
         tooltip: "Tiếp nhận nguồn tin",
-        disabled: selectedRowKeys.length === 0 || actionLoading,
+        disabled: selectedPendingItems.length === 0 || actionLoading || loading,
         onClick: handleOpenAcceptModal,
       },
       {
@@ -168,75 +239,150 @@ function SourceSharedPage() {
     return () => {
       setActions([]);
     };
-  }, [setActions, selectedRowKeys.length, actionLoading, handleOpenAcceptModal, handleOpenDeleteModal]);
-
+  }, [
+    setActions,
+    selectedRowKeys.length,
+    selectedPendingItems.length,
+    actionLoading,
+    loading,
+    handleOpenAcceptModal,
+    handleOpenDeleteModal,
+  ]);
   const handleConfirmAccept = async () => {
-    const ids = selectedRowKeys.map(String);
-    if (ids.length === 0) {
+    if (actionLoadingRef.current) return;
+
+    const ids = [...new Set(selectedRowKeys.map(String))];
+
+    const pendingItems = sharedItems.filter(
+      (item) => ids.includes(item.id) && item.status === "Chờ tiếp nhận",
+    );
+
+    if (pendingItems.length === 0) {
+      messageApi.warning("Không có nguồn tin đang chờ tiếp nhận.");
       setAcceptModalOpen(false);
       return;
     }
 
-    const targetFacilityId =
-      selectedFacilityId ||
-      selectedFacility?.id ||
-      (facilities && facilities[0]?.id);
-
-    if (!targetFacilityId) {
-      messageApi.error("Không tìm thấy cơ sở hợp lệ để tiếp nhận media");
-      return;
-    }
+    actionLoadingRef.current = true;
+    setActionLoading(true);
 
     try {
-      setActionLoading(true);
-      const selectedRawItems = rawMediaItems.filter((m) => ids.includes(m.id));
-
-      await Promise.all(
-        selectedRawItems.map((item) =>
-          sharedMediaApi.accept(item, targetFacilityId),
-        ),
+      const results = await Promise.allSettled(
+        pendingItems.map((item) => sharedMediaApi.accept(item.id)),
       );
 
-      setSelectedRowKeys([]);
+      if (!mountedRef.current) return;
+
+      const successIds: string[] = [];
+      let failedCount = 0;
+
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          successIds.push(pendingItems[index].id);
+        } else {
+          failedCount += 1;
+          console.error("Lỗi tiếp nhận nguồn tin:", result.reason);
+        }
+      });
+
+      if (successIds.length > 0) {
+        messageApi.success(
+          `Đã tiếp nhận ${successIds.length} nguồn tin thành công.`,
+        );
+      }
+
+      if (failedCount > 0) {
+        messageApi.error(`Không thể tiếp nhận ${failedCount} nguồn tin.`);
+      }
+
+      setSelectedRowKeys((prev) =>
+        prev.filter((key) => !successIds.includes(String(key))),
+      );
+
       setAcceptModalOpen(false);
-      messageApi.success(
-        `Đã tiếp nhận ${ids.length} nguồn tin vào danh sách Media của bạn`,
-      );
+
       await fetchSharedMedia();
     } catch (error) {
-      messageApi.error(
-        error instanceof Error
-          ? error.message
-          : "Không thể tiếp nhận nguồn tin",
-      );
+      if (mountedRef.current) {
+        messageApi.error(
+          error instanceof Error
+            ? error.message
+            : "Không thể tiếp nhận nguồn tin.",
+        );
+      }
     } finally {
-      setActionLoading(false);
+      actionLoadingRef.current = false;
+
+      if (mountedRef.current) {
+        setActionLoading(false);
+      }
     }
   };
-
   const handleConfirmDelete = async () => {
-    const ids = selectedRowKeys.map(String);
+    if (actionLoadingRef.current) return;
+
+    const ids = [...new Set(selectedRowKeys.map(String))].filter((id) =>
+      sharedItems.some((item) => item.id === id),
+    );
+
     if (ids.length === 0) {
       setDeleteModalOpen(false);
       return;
     }
 
-    try {
-      setActionLoading(true);
-      await Promise.all(ids.map((id) => sharedMediaApi.reject(id)));
+    actionLoadingRef.current = true;
+    setActionLoading(true);
 
-      setSelectedRowKeys([]);
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => sharedMediaApi.delete(id)),
+      );
+
+      if (!mountedRef.current) return;
+
+      const successIds: string[] = [];
+      let failedCount = 0;
+
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          successIds.push(ids[index]);
+        } else {
+          failedCount += 1;
+          console.error("Lỗi xóa nguồn tin được chia sẻ:", result.reason);
+        }
+      });
+
+      if (successIds.length > 0) {
+        messageApi.success(
+          `Đã xóa ${successIds.length} nguồn tin được chia sẻ.`,
+        );
+      }
+
+      if (failedCount > 0) {
+        messageApi.error(`Không thể xóa ${failedCount} nguồn tin.`);
+      }
+
+      setSelectedRowKeys((prev) =>
+        prev.filter((key) => !successIds.includes(String(key))),
+      );
+
       setDeleteModalOpen(false);
-      messageApi.success(`Đã xóa ${ids.length} media được chia sẻ thành công`);
+
       await fetchSharedMedia();
     } catch (error) {
-      messageApi.error(
-        error instanceof Error
-          ? error.message
-          : "Không thể xóa media được chia sẻ",
-      );
+      if (mountedRef.current) {
+        messageApi.error(
+          error instanceof Error
+            ? error.message
+            : "Không thể xóa nguồn tin được chia sẻ.",
+        );
+      }
     } finally {
-      setActionLoading(false);
+      actionLoadingRef.current = false;
+
+      if (mountedRef.current) {
+        setActionLoading(false);
+      }
     }
   };
 
@@ -290,20 +436,24 @@ function SourceSharedPage() {
                 key: "preview",
                 icon: <Play />,
                 tooltip: "Nghe thử",
-                onClick: () => setPreviewItem(record),
+                onClick: () => {
+                  void handleOpenSharedDetail(record, "preview");
+                },
               },
               {
                 key: "detail",
                 icon: <Info />,
                 tooltip: "Chi tiết media được chia sẻ",
-                onClick: () => setDetailItem(record),
+                onClick: () => {
+                  void handleOpenSharedDetail(record, "detail");
+                },
               },
             ]}
           />
         ),
       },
     ],
-    [],
+    [handleOpenSharedDetail],
   );
 
   return (
@@ -383,10 +533,14 @@ function SourceSharedPage() {
         open={acceptModalOpen}
         type="success"
         title="Xác nhận tiếp nhận nguồn tin"
-        description="Các nguồn tin bạn chọn để tiếp nhận sẽ trở thành media của bạn."
+        description={`Bạn có muốn tiếp nhận ${selectedPendingItems.length} nguồn tin đang chờ tiếp nhận không?`}
         cancelText="Hủy"
-        confirmText="Xác nhận"
-        onCancel={() => setAcceptModalOpen(false)}
+        confirmText={actionLoading ? "Đang xử lý..." : "Xác nhận"}
+        onCancel={() => {
+          if (!actionLoadingRef.current) {
+            setAcceptModalOpen(false);
+          }
+        }}
         onConfirm={handleConfirmAccept}
         className="source-shared-confirm-modal"
       />
@@ -399,7 +553,11 @@ function SourceSharedPage() {
         description="Các nguồn tin được chọn sẽ bị xóa khỏi cơ sở của bạn và không thể khôi phục."
         cancelText="Hủy"
         confirmText="Tiếp tục"
-        onCancel={() => setDeleteModalOpen(false)}
+        onCancel={() => {
+          if (!actionLoadingRef.current) {
+            setDeleteModalOpen(false);
+          }
+        }}
         onConfirm={handleConfirmDelete}
         className="source-shared-confirm-modal"
       />

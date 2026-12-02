@@ -1,35 +1,46 @@
 .playlist-form {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: 100%;
   gap: 20px;
-  box-sizing: border-box;
+  container-type: inline-size;
 }
 
+/* Bố cục nội dung */
+
 .playlist-form__content {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: 350px minmax(0, 1fr);
   align-items: stretch;
   gap: 20px;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
-  flex: 1;
+  min-height: 0;
+  flex: 1 1 auto;
 }
 
+/* Khung thông tin */
+
 .playlist-form__sidebar {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 600px;
+  max-width: 100%;
   padding: 20px;
   background: #ffffff;
   border-radius: 12px;
-  box-sizing: border-box;
 }
 
 .playlist-form__sidebar h2 {
+  flex-shrink: 0;
   margin: 0 0 20px;
   color: var(--color-primary);
   font-size: 20px;
@@ -39,9 +50,11 @@
 
 .playlist-form__sidebar .ant-form {
   width: 100%;
+  min-width: 0;
 }
 
 .playlist-form__sidebar .ant-form-item {
+  min-width: 0;
   margin-bottom: 16px;
 }
 
@@ -71,9 +84,13 @@
   content: "*";
 }
 
+/* Input */
+
 .playlist-form__sidebar .ant-input,
 .playlist-form__sidebar .ant-input-affix-wrapper {
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   min-height: 40px;
   border: 1px solid #c2c2c2;
   border-radius: 6px;
@@ -99,6 +116,14 @@
   resize: vertical;
 }
 
+.playlist-form__sidebar .ant-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Chế độ phát */
+
 .playlist-form__sidebar .ant-radio-group {
   display: flex;
   align-items: center;
@@ -122,6 +147,8 @@
   border-color: var(--color-primary);
 }
 
+/* Ghi chú */
+
 .playlist-form__required-note {
   margin: auto 0 0;
   padding-top: 20px;
@@ -135,15 +162,18 @@
   font-weight: 600;
 }
 
+/* Khung danh sách nguồn phát */
+
 .playlist-form__main {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 600px;
+  max-width: 100%;
   padding: 20px;
   background: #ffffff;
   border-radius: 12px;
-  box-sizing: border-box;
 }
 
 .playlist-form__main h2 {
@@ -155,9 +185,12 @@
   line-height: 28px;
 }
 
+.playlist-form__main .app-table,
 .playlist-form__main .ant-table-wrapper {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .playlist-form__main .ant-table {
@@ -165,8 +198,14 @@
 }
 
 .playlist-form__main .ant-table-container {
-  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
   border-radius: 8px;
+}
+
+.playlist-form__main .ant-table-content {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .playlist-form__main .ant-table-thead > tr > th {
@@ -197,6 +236,8 @@
   background: #fff1e8 !important;
 }
 
+/* Checkbox */
+
 .playlist-form__main .ant-checkbox-inner {
   border-color: var(--color-primary);
   border-radius: 4px;
@@ -211,6 +252,8 @@
   width: 48px;
 }
 
+/* Các nút hành động */
+
 .playlist-form__row-actions {
   display: flex;
   align-items: center;
@@ -222,6 +265,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 24px;
   height: 28px;
   padding: 0;
@@ -247,13 +291,18 @@
   border-radius: 4px;
 }
 
+/* Nút Lưu và Hủy */
+
 .playlist-form__footer {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   flex-shrink: 0;
   gap: 34px;
   width: 100%;
+  min-width: 0;
   padding: 8px 0 12px;
 }
 
@@ -264,7 +313,9 @@
   font-weight: 600;
 }
 
-@media (max-width: 1200px) {
+/* Responsive theo chiều rộng thực tế của form */
+
+@container (max-width: 1200px) {
   .playlist-form__content {
     grid-template-columns: 310px minmax(0, 1fr);
     gap: 16px;
@@ -274,21 +325,16 @@
   .playlist-form__main {
     padding: 16px;
   }
-
-  .playlist-form__sidebar h2,
-  .playlist-form__main h2 {
-    font-size: 18px;
-  }
 }
 
-@media (max-width: 900px) {
+@container (max-width: 900px) {
   .playlist-form__content {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .playlist-form__sidebar,
   .playlist-form__main {
-    min-height: auto;
+    min-height: 0;
   }
 
   .playlist-form__main {
@@ -300,11 +346,7 @@
   }
 }
 
-@media (max-width: 576px) {
-  .playlist-form {
-    gap: 12px;
-  }
-
+@container (max-width: 576px) {
   .playlist-form__content {
     gap: 12px;
   }
@@ -312,6 +354,11 @@
   .playlist-form__sidebar,
   .playlist-form__main {
     padding: 12px;
+  }
+
+  .playlist-form__sidebar h2,
+  .playlist-form__main h2 {
+    font-size: 18px;
   }
 
   .playlist-form__sidebar .ant-radio-group {
@@ -327,4 +374,15 @@
   .playlist-form__footer button {
     min-width: 110px;
   }
+}
+.playlist-form__duration-input.ant-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 110px;
+  height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }

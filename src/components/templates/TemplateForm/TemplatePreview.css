@@ -77,3 +77,52 @@
 .template-preview--presentation .template-preview__empty {
   color: #fff;
 }
+/* Vùng nội dung chưa có Media hoặc đang tải */
+.template-preview__placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+
+  background: #f5f5f5;
+  color: #999999;
+
+  font-size: 12px;
+  text-align: center;
+  overflow: hidden;
+}
+
+/* Video */
+.template-preview__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+/* Âm thanh */
+.template-preview__audio {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Trình phát HLS */
+.template-preview__layer .app-hls-player {
+  width: 100%;
+  height: 100%;
+}
+
+.template-preview__layer .app-hls-player__video {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+/* Cho phép sử dụng công cụ phát khi trình chiếu */
+.template-preview--presentation .template-preview__layer {
+  pointer-events: auto;
+}

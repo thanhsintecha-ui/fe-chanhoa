@@ -28,7 +28,6 @@ import type {
 } from "../types/facilityDevice.types";
 
 import "./FacilityDevices.css";
-import deviceCommandApi from "../../../api/deviceCommandApi";
 
 interface FacilityDevicesProps {
   facility: Facility;
@@ -363,63 +362,6 @@ function FacilityDevices({
       message.error(getApiError(error, "Không thể cập nhật thiết bị"));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const [commandLoading, setCommandLoading] = useState(false);
-
-  const handleChangeVolume = async (volume: number) => {
-    const ids = selectedRowKeys.map(String);
-
-    if (ids.length === 0) {
-      message.warning("Vui lòng chọn ít nhất một thiết bị");
-      return;
-    }
-
-    if (commandLoading) return;
-
-    setCommandLoading(true);
-
-    try {
-      if (ids.length === 1) {
-        await deviceCommandApi.setVolume(ids[0], volume);
-      } else {
-        await deviceCommandApi.setVolumeMany(ids, volume);
-      }
-
-      message.success("Đã gửi lệnh điều chỉnh âm lượng");
-      await loadDevices();
-    } catch (error) {
-      message.error(getApiError(error, "Không thể điều chỉnh âm lượng"));
-    } finally {
-      setCommandLoading(false);
-    }
-  };
-
-  const handleRebootDevices = async () => {
-    const ids = selectedRowKeys.map(String);
-
-    if (ids.length === 0) {
-      message.warning("Vui lòng chọn ít nhất một thiết bị");
-      return;
-    }
-
-    if (commandLoading) return;
-
-    setCommandLoading(true);
-
-    try {
-      if (ids.length === 1) {
-        await deviceCommandApi.reboot(ids[0]);
-      } else {
-        await deviceCommandApi.rebootMany(ids);
-      }
-
-      message.success("Đã gửi lệnh khởi động lại thiết bị");
-    } catch (error) {
-      message.error(getApiError(error, "Không thể gửi lệnh khởi động lại"));
-    } finally {
-      setCommandLoading(false);
     }
   };
 

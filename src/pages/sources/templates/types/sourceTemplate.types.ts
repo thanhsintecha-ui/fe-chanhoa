@@ -1,6 +1,6 @@
 import type { TemplateFormData } from "../../../../types/template.types";
 
-export type TemplateUsageStatus = "in_use" | "unused";
+export type TemplateUsageStatus = "in_use" | "unused" | "unknown";
 
 export interface SourceTemplate {
   id: string;
@@ -13,6 +13,8 @@ export interface SourceTemplate {
 
 export interface StoredSourceTemplate extends TemplateFormData {
   id: string;
+  facilityId: string;
+  organizationId: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;

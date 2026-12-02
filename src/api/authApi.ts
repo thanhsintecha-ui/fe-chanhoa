@@ -1,5 +1,7 @@
-﻿import axios from "axios";
+import axios from "axios";
 import axiosInstance from "./axiosInstance";
+import { authStorage } from "../utils/authStorage";
+import { userApi } from "./userApi";
 
 export interface LoginRequest {
   username: string;
@@ -131,6 +133,43 @@ export const authApi = {
 
     return unwrapResponse(response.data);
   },
+  // Lấy trạng thái xác thực hai bước của tài khoản hiện tại
+  getTwoFactorStatus: async (): Promise<boolean> => {
+    const sessionVersion = authStorage.getSessionVersion();
+
+    const ensureCurrentSession = () => {
+      if (
+        !authStorage.isAuthenticated() ||
+        authStorage.getSessionVersion() !== sessionVersion
+      ) {
+        throw new Error("Phiên đăng nhập đã thay đổi.");
+      }
+    };
+
+    ensureCurrentSession();
+
+    const currentUser = await authApi.getMe();
+
+    ensureCurrentSession();
+
+    if (!currentUser.userId) {
+      throw new Error("Không xác định được tài khoản hiện tại.");
+    }
+
+    const user = await userApi.getById(currentUser.userId);
+
+    ensureCurrentSession();
+
+    if (user.id !== currentUser.userId) {
+      throw new Error("Thông tin tài khoản không hợp lệ.");
+    }
+
+    if (typeof user.twoFactorEnabled !== "boolean") {
+      throw new Error("Không nhận được trạng thái xác thực hai bước.");
+    }
+
+    return user.twoFactorEnabled;
+  },
 
   // Cập nhật thông tin tài khoản
   updateProfile: async (payload: UpdateProfileRequest): Promise<AuthUser> => {
@@ -224,5 +263,25 @@ export const authApi = {
     );
 
     return unwrapResponse(response.data);
+  },
+  // Kết thúc phiên đăng nhập hiện tại
+  logoutCurrentSession: async (): Promise<boolean> => {
+    const sessionVersion = authStorage.getSessionVersion();
+    const refreshToken = authStorage.getRefreshToken();
+
+    let revoked = false;
+
+    try {
+      if (refreshToken) {
+        revoked = await authApi.logout(refreshToken);
+      }
+
+      return revoked;
+    } finally {
+      // Không xóa token của tài khoản đăng nhập sau
+      if (authStorage.getSessionVersion() === sessionVersion) {
+        authStorage.clearTokens();
+      }
+    }
   },
 };

@@ -11,6 +11,12 @@ import AppConfirmModal from "../../../components/common/AppConfirmModal";
 import { useActionPanel } from "../../../contexts/ActionPanelContext";
 import { useFacility } from "../../../contexts/FacilityContext";
 import { templateApi } from "../../../api/templateApi";
+import { authApi } from "../../../api/authApi";
+
+import {
+  flattenFacilities,
+  getFacilityDescendantIds,
+} from "../../facilities/utils/facility.utils";
 import { mapTemplateResponseToSourceTemplate } from "./utils/templateMapper";
 
 import type { SourceTemplate } from "./types/sourceTemplate.types";
@@ -34,7 +40,12 @@ function SourceTemplatesPage({
 }: SourceTemplatesPageProps) {
   const navigate = useNavigate();
   const { setActions } = useActionPanel();
-  const { selectedFacilityId, selectedFacility } = useFacility();
+  const {
+    organizationId,
+    facilities,
+    loading: facilitiesLoading,
+    error: facilitiesError,
+  } = useFacility();
 
   const [templates, setTemplates] = useState<SourceTemplate[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -60,34 +71,93 @@ function SourceTemplatesPage({
   );
 
   const handledDeleteRequestRef = useRef(deleteRequestId);
+  const fetchRequestRef = useRef(0);
 
   // Tải danh sách bản mẫu từ API
+
+  // Tải bản mẫu trong phạm vi quản lý của tài khoản.
   const fetchTemplates = useCallback(async () => {
+    const requestId = ++fetchRequestRef.current;
+
+    if (facilitiesLoading) {
+      setTemplates([]);
+      setLoading(true);
+      return;
+    }
+
+    if (facilitiesError || !organizationId) {
+      setTemplates([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
+
+      const currentUser = await authApi.getMe();
+
+      if (requestId !== fetchRequestRef.current) return;
+
+      if (currentUser.organizationId !== organizationId) {
+        setTemplates([]);
+        return;
+      }
+
+      // Xác định các cơ sở thuộc phạm vi quản lý.
+      const allowedFacilityIds = currentUser.facilityId
+        ? getFacilityDescendantIds(facilities, currentUser.facilityId)
+        : currentUser.isSuperAdmin
+          ? flattenFacilities(facilities).map((facility) => facility.id)
+          : [];
+
+      if (allowedFacilityIds.length === 0) {
+        setTemplates([]);
+        return;
+      }
+
+      const allowedFacilitySet = new Set(allowedFacilityIds);
+
+      // Lấy danh sách bản mẫu của tổ chức.
       const res = await templateApi.getAll({
-        facilityId: selectedFacilityId || undefined,
-        organizationId: selectedFacility?.organizationId || undefined,
+        organizationId,
       });
 
-      const mapped = (res || []).map(mapTemplateResponseToSourceTemplate);
+      if (requestId !== fetchRequestRef.current) return;
+
+      // Giới hạn dữ liệu theo phạm vi cơ sở được quản lý.
+      const mapped = (res || [])
+        .filter(
+          (item) =>
+            item.organizationId === organizationId &&
+            allowedFacilitySet.has(item.facilityId),
+        )
+        .map(mapTemplateResponseToSourceTemplate);
+
       setTemplates(mapped);
     } catch (error) {
-      console.error("Lỗi khi tải danh sách bản mẫu:", error);
+      if (requestId !== fetchRequestRef.current) return;
+
+      setTemplates([]);
+
       message.error(
         error instanceof Error
           ? error.message
           : "Không thể tải danh sách bản mẫu từ máy chủ",
       );
-      setTemplates([]);
     } finally {
-      setLoading(false);
+      if (requestId === fetchRequestRef.current) {
+        setLoading(false);
+      }
     }
-  }, [selectedFacilityId, selectedFacility?.organizationId]);
+  }, [organizationId, facilities, facilitiesLoading, facilitiesError]);
 
-  // Nạp dữ liệu khi cơ sở thay đổi
+  // Nạp dữ liệu khi phạm vi quản lý thay đổi.
   useEffect(() => {
-    fetchTemplates();
+    void fetchTemplates();
+
+    return () => {
+      fetchRequestRef.current += 1;
+    };
   }, [fetchTemplates]);
 
   // Cập nhật lại khi quay lại tab trình duyệt

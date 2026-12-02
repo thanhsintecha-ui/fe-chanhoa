@@ -28,18 +28,19 @@ export interface PlaylistSource {
   duration: string;
   source: string;
   audioUrl?: string;
+  mediaId?: string;
 }
-
 interface PlaylistDetailProps {
   playlist: PlaylistDetailInfo;
   sources: PlaylistSource[];
   usedNewsContent?: ReactNode;
+  onPreviewSource?: (source: PlaylistSource) => void;
 }
-
 function PlaylistDetail({
   playlist,
   sources,
   usedNewsContent,
+  onPreviewSource,
 }: PlaylistDetailProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("information");
 
@@ -62,12 +63,17 @@ function PlaylistDetail({
     return sources.filter((item) => item.name.toLowerCase().includes(search));
   }, [sources, keyword]);
 
-  const handlePreview = (audioUrl?: string) => {
-    if (!audioUrl) return;
+  const handlePreview = (source: PlaylistSource) => {
+    if (onPreviewSource && source.mediaId) {
+      onPreviewSource(source);
+      return;
+    }
+
+    if (!source.audioUrl) return;
 
     audioRef.current?.pause();
 
-    const audio = new Audio(audioUrl);
+    const audio = new Audio(source.audioUrl);
 
     audioRef.current = audio;
 
@@ -107,21 +113,27 @@ function PlaylistDetail({
       key: "preview",
       width: 125,
       align: "center",
-      render: (_, record) => (
-        <button
-          type="button"
-          className="playlist-detail__play"
-          aria-label={`Nghe thử ${record.name}`}
-          disabled={!record.audioUrl}
-          title={
-            record.audioUrl
-              ? `Nghe thử ${record.name}`
-              : "Chưa có tệp âm thanh để nghe thử"
-          }
-          onClick={() => handlePreview(record.audioUrl)}>
-          <Play size={20} />
-        </button>
-      ),
+      render: (_, record) => {
+        const canPreview = Boolean(
+          (onPreviewSource && record.mediaId) || record.audioUrl,
+        );
+
+        return (
+          <button
+            type="button"
+            className="playlist-detail__play"
+            aria-label={`Nghe thử ${record.name}`}
+            disabled={!canPreview}
+            title={
+              canPreview
+                ? `Nghe thử ${record.name}`
+                : "Không có nguồn phát để nghe thử"
+            }
+            onClick={() => handlePreview(record)}>
+            <Play size={20} />
+          </button>
+        );
+      },
     },
   ];
 
@@ -192,7 +204,7 @@ function PlaylistDetail({
                 width={344}
                 value={keyword}
                 onChange={setKeyword}
-                placeholder="Nhập tên bản mẫu"
+                placeholder="Nhập tên nguồn tin mẫu"
                 allowClear
               />
             </div>

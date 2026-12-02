@@ -123,8 +123,6 @@ interface TimeOptionItem {
   tag: string;
 }
 
-
-
 const TIME_OPTIONS: TimeOptionItem[] = [
   {
     id: "opt-1",
@@ -159,14 +157,17 @@ const formatSecondsToTime = (totalSeconds: number): string => {
 export const CreateBroadcast: React.FC = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { selectedFacilityId, selectedFacility, facilities: facilitiesTree } =
-    useFacility();
+  const {
+    selectedFacilityId,
+    selectedFacility,
+    facilities: facilitiesTree,
+  } = useFacility();
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   const [sources, setSources] = useState<SourceItem[]>([]);
   const [facilities, setFacilities] = useState<FacilityItem[]>([]);
   const [recentPresets, setRecentPresets] = useState<RecentPreset[]>(
-    DEFAULT_RECENT_PRESETS
+    DEFAULT_RECENT_PRESETS,
   );
   const [activeTab, setActiveTab] = useState<"fast" | "standard">("fast");
   const [recentExpanded, setRecentExpanded] = useState<boolean>(true);
@@ -188,7 +189,9 @@ export const CreateBroadcast: React.FC = () => {
   const [inlineTitleError, setInlineTitleError] = useState<boolean>(false);
 
   // Backend Conflicts
-  const [apiConflicts, setApiConflicts] = useState<any[] | undefined>(undefined);
+  const [apiConflicts, setApiConflicts] = useState<any[] | undefined>(
+    undefined,
+  );
 
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [searchSource, setSearchSource] = useState<string>("");
@@ -204,11 +207,13 @@ export const CreateBroadcast: React.FC = () => {
   const [selectedFacilityIds, setSelectedFacilityIds] = useState<string[]>([]);
   const [searchFacility, setSearchFacility] = useState<string>("");
   const [isDeviceFilterOpen, setIsDeviceFilterOpen] = useState<boolean>(false);
-  const [isConflictModalOpen, setIsConflictModalOpen] = useState<boolean>(false);
+  const [isConflictModalOpen, setIsConflictModalOpen] =
+    useState<boolean>(false);
   const [isSwitchModeModalOpen, setIsSwitchModeModalOpen] =
     useState<boolean>(false);
   const [broadcastPriority] = useState<"normal" | "priority">("normal");
-  const [showValidationErrors, setShowValidationErrors] = useState<boolean>(false);
+  const [showValidationErrors, setShowValidationErrors] =
+    useState<boolean>(false);
   const [showToastError, setShowToastError] = useState<boolean>(false);
   const [deviceFilter, setDeviceFilter] = useState<DeviceFacilityFilterValue>({
     deviceGroupId: null,
@@ -359,7 +364,7 @@ export const CreateBroadcast: React.FC = () => {
   };
 
   const [broadcastTitle, setBroadcastTitle] = useState<string>(
-    "Chưa chọn media – Chưa chọn thiết bị"
+    "Chưa chọn media – Chưa chọn thiết bị",
   );
   const [broadcastCategory, setBroadcastCategory] =
     useState<string>("Quảng cáo");
@@ -425,7 +430,7 @@ export const CreateBroadcast: React.FC = () => {
             timeOptionId: "opt-1",
             title: b.broadcastName,
             category: b.description || "Bản tin",
-          })
+          }),
         );
         setRecentPresets(mappedPresets);
       } else {
@@ -460,15 +465,15 @@ export const CreateBroadcast: React.FC = () => {
 
   const mediaCount = useMemo(
     () => sources.filter((s) => s.type === "media").length,
-    [sources]
+    [sources],
   );
   const templateCount = useMemo(
     () => sources.filter((s) => s.type === "template").length,
-    [sources]
+    [sources],
   );
   const playlistCount = useMemo(
     () => sources.filter((s) => s.type === "playlist").length,
-    [sources]
+    [sources],
   );
 
   const filteredSources = useMemo(() => {
@@ -527,7 +532,6 @@ export const CreateBroadcast: React.FC = () => {
     return `${h}:${m}:${sec}`;
   }, [selectedSources]);
 
-
   useEffect(() => {
     if (showValidationErrors) {
       if (selectedSourceIds.length > 0 && selectedFacilityIds.length > 0) {
@@ -538,7 +542,6 @@ export const CreateBroadcast: React.FC = () => {
   }, [selectedSourceIds, selectedFacilityIds, showValidationErrors]);
 
   const handleToggleSource = (id: string) => {
-
     setSelectedSourceIds((prev) => {
       const next = prev.includes(id)
         ? prev.filter((item) => item !== id)
@@ -548,8 +551,8 @@ export const CreateBroadcast: React.FC = () => {
         nextSources.length === 0
           ? "Chưa chọn media"
           : nextSources.length === 1
-          ? nextSources[0].name
-          : `${nextSources[0].name} (+${nextSources.length - 1} nguồn)`;
+            ? nextSources[0].name
+            : `${nextSources[0].name} (+${nextSources.length - 1} nguồn)`;
       const facilityName =
         selectedFacilityIds.length > 0
           ? `${selectedFacilityIds.length} thiết bị`
@@ -693,8 +696,8 @@ export const CreateBroadcast: React.FC = () => {
         selectedSources.length === 0
           ? "Chưa chọn media"
           : selectedSources.length === 1
-          ? selectedSources[0].name
-          : `${selectedSources[0].name} (+${selectedSources.length - 1} nguồn)`;
+            ? selectedSources[0].name
+            : `${selectedSources[0].name} (+${selectedSources.length - 1} nguồn)`;
       const facilityName =
         next.length > 0 ? `${next.length} thiết bị` : "Chưa chọn thiết bị";
       setBroadcastTitle(`${sourceName} – ${facilityName}`);
@@ -711,19 +714,18 @@ export const CreateBroadcast: React.FC = () => {
       selectedSources.length === 0
         ? "Chưa chọn media"
         : selectedSources.length === 1
-        ? selectedSources[0].name
-        : `${selectedSources[0].name} (+${selectedSources.length - 1} nguồn)`;
+          ? selectedSources[0].name
+          : `${selectedSources[0].name} (+${selectedSources.length - 1} nguồn)`;
     const facilityName =
       next.length > 0 ? `${next.length} thiết bị` : "Chưa chọn thiết bị";
     setBroadcastTitle(`${sourceName} – ${facilityName}`);
   };
 
-
   const finalizeUploadedMedia = (
     fileName: string,
     categoryLabel: string,
     durationText: string,
-    thumbnailUrl: string
+    thumbnailUrl: string,
   ) => {
     const newId = "src-upload-" + Date.now();
     const newSource: SourceItem = {
@@ -741,7 +743,7 @@ export const CreateBroadcast: React.FC = () => {
       fileName +
         (selectedFacilityIds.length > 0
           ? ` – ${selectedFacilityIds.length} thiết bị`
-          : " – 0 thiết bị")
+          : " – 0 thiết bị"),
     );
     setIsUploading(false);
     setUploadProgress(100);
@@ -756,7 +758,7 @@ export const CreateBroadcast: React.FC = () => {
     }
     if (file.size > 300 * 1024 * 1024) {
       message.warning(
-        "Tệp lớn hơn 300 MB, khuyến nghị nén dưới 300 MB để truyền phát tối ưu hơn."
+        "Tệp lớn hơn 300 MB, khuyến nghị nén dưới 300 MB để truyền phát tối ưu hơn.",
       );
     }
 
@@ -773,7 +775,7 @@ export const CreateBroadcast: React.FC = () => {
       categoryLabel = "Media • Hình ảnh";
     } else {
       message.error(
-        "Định dạng tệp không được hỗ trợ! Vui lòng chọn tệp video, âm thanh hoặc hình ảnh."
+        "Định dạng tệp không được hỗ trợ! Vui lòng chọn tệp video, âm thanh hoặc hình ảnh.",
       );
       return;
     }
@@ -804,7 +806,7 @@ export const CreateBroadcast: React.FC = () => {
           file.name,
           categoryLabel,
           formatSecondsToTime(durationSec),
-          objectUrl
+          objectUrl,
         );
       };
       videoEl.onerror = () => {
@@ -822,7 +824,7 @@ export const CreateBroadcast: React.FC = () => {
           file.name,
           categoryLabel,
           formatSecondsToTime(durationSec),
-          objectUrl
+          objectUrl,
         );
       };
       audioEl.onerror = () => {
@@ -854,13 +856,13 @@ export const CreateBroadcast: React.FC = () => {
           setUrlInput(link);
         } else {
           setUrlError(
-            "Trình duyệt chặn đọc bộ nhớ tạm, hãy nhấn Ctrl+V vào ô đường dẫn"
+            "Trình duyệt chặn đọc bộ nhớ tạm, hãy nhấn Ctrl+V vào ô đường dẫn",
           );
           return;
         }
       } catch {
         setUrlError(
-          "Trình duyệt chặn đọc bộ nhớ tạm, hãy nhấn Ctrl+V vào ô đường dẫn"
+          "Trình duyệt chặn đọc bộ nhớ tạm, hãy nhấn Ctrl+V vào ô đường dẫn",
         );
         return;
       }
@@ -869,8 +871,8 @@ export const CreateBroadcast: React.FC = () => {
       setUrlError("Đường dẫn không hợp lệ, vui lòng kiểm tra lại");
       return;
     }
-    const httpPrefix = "http:" + "/" + "/";
-    const httpsPrefix = "https:" + "/" + "/";
+    const httpPrefix = "http://";
+    const httpsPrefix = "https://";
     if (!link.startsWith(httpPrefix) && !link.startsWith(httpsPrefix)) {
       setUrlError("Đường dẫn không hợp lệ, vui lòng kiểm tra lại");
       return;
@@ -879,7 +881,8 @@ export const CreateBroadcast: React.FC = () => {
     setUrlError("");
 
     const segments = link.split("/");
-    const rawFileName = segments[segments.length - 1] || "Nguồn phát trực tuyến";
+    const rawFileName =
+      segments[segments.length - 1] || "Nguồn phát trực tuyến";
     const cleanName =
       rawFileName.length > 32
         ? rawFileName.substring(0, 32) + "..."
@@ -902,7 +905,7 @@ export const CreateBroadcast: React.FC = () => {
       cleanName +
         (selectedFacilityIds.length > 0
           ? ` – ${selectedFacilityIds.length} thiết bị`
-          : " – 0 thiết bị")
+          : " – 0 thiết bị"),
     );
     setUrlInput("");
     setIsUploadModalOpen(false);
@@ -915,7 +918,7 @@ export const CreateBroadcast: React.FC = () => {
       "Chưa chọn media" +
         (selectedFacilityIds.length > 0
           ? ` – ${selectedFacilityIds.length} thiết bị`
-          : " – Chưa chọn thiết bị")
+          : " – Chưa chọn thiết bị"),
     );
   };
 
@@ -927,20 +930,20 @@ export const CreateBroadcast: React.FC = () => {
     setSelectedSourceIds((prev) => {
       const next = prev.filter((id) => id !== targetId);
       const nextSources = sources.filter(
-        (s) => next.includes(s.id) && s.id !== targetId
+        (s) => next.includes(s.id) && s.id !== targetId,
       );
       const sourceName =
         nextSources.length === 0
           ? "Chưa chọn media"
           : nextSources.length === 1
-          ? nextSources[0].name
-          : `${nextSources[0].name} (+${nextSources.length - 1} nguồn)`;
+            ? nextSources[0].name
+            : `${nextSources[0].name} (+${nextSources.length - 1} nguồn)`;
       setBroadcastTitle(
         `${sourceName} – ${
           selectedFacilityIds.length > 0
             ? `${selectedFacilityIds.length} thiết bị`
             : "0 thiết bị"
-        }`
+        }`,
       );
       return next;
     });
@@ -964,7 +967,9 @@ export const CreateBroadcast: React.FC = () => {
     }
 
     if (selectedTimeOptionId === "opt-4" && isDateRangeInvalid) {
-      message.error("Ngày phát không hợp lệ. Vui lòng chọn lại ngày ở cột Thời gian.");
+      message.error(
+        "Ngày phát không hợp lệ. Vui lòng chọn lại ngày ở cột Thời gian.",
+      );
       return;
     }
 
@@ -1125,7 +1130,7 @@ export const CreateBroadcast: React.FC = () => {
       await broadcastApi.create(payload);
 
       message.success(
-        `Đã ghi đè ${conflictIds.length} bản tin và tạo lịch phát thành công!`
+        `Đã ghi đè ${conflictIds.length} bản tin và tạo lịch phát thành công!`,
       );
       navigate(ROUTES.BROADCASTS);
     } catch (err: any) {
@@ -1147,7 +1152,7 @@ export const CreateBroadcast: React.FC = () => {
         type="file"
         ref={fileInputRef}
         style={{ display: "none" }}
-        accept={["video", "audio", "image"].map((t) => t + "/" + "*").join(",")}
+        accept="video/*,audio/*,image/*"
         onChange={handleFileInputChange}
       />
 
@@ -1157,19 +1162,15 @@ export const CreateBroadcast: React.FC = () => {
           className={`create-broadcast-tab-pill ${
             activeTab === "fast" ? "create-broadcast-tab-pill--active" : ""
           }`}
-          onClick={() => handleTabClick("fast")}
-        >
+          onClick={() => handleTabClick("fast")}>
           <Zap size={14} /> Nhanh
         </button>
         <button
           type="button"
           className={`create-broadcast-tab-pill ${
-            activeTab === "standard"
-              ? "create-broadcast-tab-pill--active"
-              : ""
+            activeTab === "standard" ? "create-broadcast-tab-pill--active" : ""
           }`}
-          onClick={() => handleTabClick("standard")}
-        >
+          onClick={() => handleTabClick("standard")}>
           Tiêu chuẩn
         </button>
       </div>
@@ -1188,8 +1189,7 @@ export const CreateBroadcast: React.FC = () => {
             <button
               type="button"
               className="recent-schedules-toggle-btn"
-              onClick={() => setRecentExpanded((prev) => !prev)}
-            >
+              onClick={() => setRecentExpanded((prev) => !prev)}>
               {recentExpanded ? (
                 <>
                   Thu gọn <ChevronUp size={14} />
@@ -1212,8 +1212,7 @@ export const CreateBroadcast: React.FC = () => {
                     fontSize: 13,
                     textAlign: "center",
                     width: "100%",
-                  }}
-                >
+                  }}>
                   Chưa có lịch phát gần đây
                 </div>
               ) : (
@@ -1226,14 +1225,12 @@ export const CreateBroadcast: React.FC = () => {
                       <div className="recent-schedule-info">
                         <span
                           className="recent-schedule-name"
-                          title={preset.name}
-                        >
+                          title={preset.name}>
                           {preset.name}
                         </span>
                         <span
                           className="recent-schedule-meta"
-                          title={preset.meta}
-                        >
+                          title={preset.meta}>
                           {preset.meta}
                         </span>
                       </div>
@@ -1245,8 +1242,7 @@ export const CreateBroadcast: React.FC = () => {
                           ? "recent-schedule-btn--applied"
                           : ""
                       }`}
-                      onClick={() => handleApplyPreset(preset)}
-                    >
+                      onClick={() => handleApplyPreset(preset)}>
                       {appliedPresetId === preset.id ? "Đã dùng" : "Dùng"}
                     </button>
                   </div>
@@ -1273,15 +1269,13 @@ export const CreateBroadcast: React.FC = () => {
                 <button
                   type="button"
                   className="recent-schedules-expired-repick-btn"
-                  onClick={handleOpenCalendarPicker}
-                >
+                  onClick={handleOpenCalendarPicker}>
                   Chọn lại ngày
                 </button>
                 <button
                   type="button"
                   className="recent-schedules-expired-undo-btn"
-                  onClick={handleUndoPreset}
-                >
+                  onClick={handleUndoPreset}>
                   Hoàn tác
                 </button>
               </div>
@@ -1321,8 +1315,7 @@ export const CreateBroadcast: React.FC = () => {
             if (e.dataTransfer.files && e.dataTransfer.files[0]) {
               processMediaFile(e.dataTransfer.files[0]);
             }
-          }}
-        >
+          }}>
           <div className="broadcast-col-header-row">
             <h3 className="broadcast-col-title">1. Nguồn thông tin</h3>
             <span className="broadcast-col-hint">
@@ -1350,8 +1343,7 @@ export const CreateBroadcast: React.FC = () => {
                 type="button"
                 className="empty-source-upload-btn"
                 onClick={() => setIsUploadModalOpen(true)}
-                disabled={isUploading}
-              >
+                disabled={isUploading}>
                 <Upload size={14} /> Chọn tệp từ máy
               </button>
               <span className="empty-source-hint">
@@ -1380,12 +1372,11 @@ export const CreateBroadcast: React.FC = () => {
                 <div
                   className={`empty-source-url-input ${
                     urlError ? "empty-source-url-input--error" : ""
-                  }`}
-                >
+                  }`}>
                   <Link2 size={14} color={urlError ? "#ff4d4f" : "#8c8c8c"} />
                   <input
                     type="text"
-                    placeholder={"https:" + "/" + "/..."}
+                    placeholder="https://..."
                     value={urlInput}
                     onChange={(e) => {
                       setUrlInput(e.target.value);
@@ -1399,8 +1390,7 @@ export const CreateBroadcast: React.FC = () => {
                 <button
                   type="button"
                   className="empty-source-url-btn"
-                  onClick={handleAddUrl}
-                >
+                  onClick={handleAddUrl}>
                   <ClipboardList size={13} /> Dán và thêm
                 </button>
               </div>
@@ -1422,8 +1412,7 @@ export const CreateBroadcast: React.FC = () => {
                 </div>
                 <div
                   className="source-filter-dropdown-wrapper"
-                  ref={filterDropdownRef}
-                >
+                  ref={filterDropdownRef}>
                   <button
                     type="button"
                     className={`col-tool-btn ${
@@ -1432,8 +1421,7 @@ export const CreateBroadcast: React.FC = () => {
                         : ""
                     }`}
                     title="Lọc theo loại"
-                    onClick={() => setIsSourceFilterOpen((prev) => !prev)}
-                  >
+                    onClick={() => setIsSourceFilterOpen((prev) => !prev)}>
                     <Filter size={15} />
                   </button>
 
@@ -1448,8 +1436,7 @@ export const CreateBroadcast: React.FC = () => {
                         onClick={() => {
                           setSourceTypeFilter("all");
                           setIsSourceFilterOpen(false);
-                        }}
-                      >
+                        }}>
                         <span>Tất cả ({sources.length})</span>
                         {sourceTypeFilter === "all" && (
                           <Check size={14} color="#ee6b2d" strokeWidth={2.5} />
@@ -1464,8 +1451,7 @@ export const CreateBroadcast: React.FC = () => {
                         onClick={() => {
                           setSourceTypeFilter("media");
                           setIsSourceFilterOpen(false);
-                        }}
-                      >
+                        }}>
                         <span>Media ({mediaCount})</span>
                         {sourceTypeFilter === "media" && (
                           <Check size={14} color="#ee6b2d" strokeWidth={2.5} />
@@ -1480,8 +1466,7 @@ export const CreateBroadcast: React.FC = () => {
                         onClick={() => {
                           setSourceTypeFilter("template");
                           setIsSourceFilterOpen(false);
-                        }}
-                      >
+                        }}>
                         <span>Bản mẫu ({templateCount})</span>
                         {sourceTypeFilter === "template" && (
                           <Check size={14} color="#ee6b2d" strokeWidth={2.5} />
@@ -1496,8 +1481,7 @@ export const CreateBroadcast: React.FC = () => {
                         onClick={() => {
                           setSourceTypeFilter("playlist");
                           setIsSourceFilterOpen(false);
-                        }}
-                      >
+                        }}>
                         <span>Danh sách phát ({playlistCount})</span>
                         {sourceTypeFilter === "playlist" && (
                           <Check size={14} color="#ee6b2d" strokeWidth={2.5} />
@@ -1514,16 +1498,14 @@ export const CreateBroadcast: React.FC = () => {
                     setSearchSource("");
                     setSourceTypeFilter("all");
                     message.success("Đã làm mới danh sách");
-                  }}
-                >
+                  }}>
                   <RotateCw size={15} />
                 </button>
                 <button
                   type="button"
                   className="col-tool-btn"
                   title="Tải lên"
-                  onClick={() => setIsUploadModalOpen(true)}
-                >
+                  onClick={() => setIsUploadModalOpen(true)}>
                   <Upload size={15} />
                 </button>
               </div>
@@ -1552,8 +1534,7 @@ export const CreateBroadcast: React.FC = () => {
                       className={`source-item-card ${
                         isSelected ? "source-item-card--selected" : ""
                       }`}
-                      onClick={() => handleToggleSource(source.id)}
-                    >
+                      onClick={() => handleToggleSource(source.id)}>
                       <Checkbox
                         checked={isSelected}
                         onChange={() => handleToggleSource(source.id)}
@@ -1583,8 +1564,7 @@ export const CreateBroadcast: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           setMediaToDelete(source);
-                        }}
-                      >
+                        }}>
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -1603,8 +1583,7 @@ export const CreateBroadcast: React.FC = () => {
                     type="button"
                     className="col-card-footer-clear-btn"
                     title="Bỏ chọn"
-                    onClick={handleRemoveSelectedSources}
-                  >
+                    onClick={handleRemoveSelectedSources}>
                     <X size={14} />
                   </button>
                 )}
@@ -1618,8 +1597,7 @@ export const CreateBroadcast: React.FC = () => {
             showValidationErrors && selectedFacilityIds.length === 0
               ? "broadcast-col-card--error"
               : ""
-          }`}
-        >
+          }`}>
           <div className="broadcast-col-header-row">
             <h3 className="broadcast-col-title">2. Thiết bị</h3>
           </div>
@@ -1646,8 +1624,7 @@ export const CreateBroadcast: React.FC = () => {
               <button
                 type="button"
                 className="empty-device-add-btn"
-                onClick={handleCreateNewDevice}
-              >
+                onClick={handleCreateNewDevice}>
                 <Plus size={14} /> Tạo thiết bị mới
               </button>
             </div>
@@ -1667,8 +1644,7 @@ export const CreateBroadcast: React.FC = () => {
                       type="button"
                       className="col-search-clear-btn"
                       title="Xóa tìm kiếm"
-                      onClick={() => setSearchFacility("")}
-                    >
+                      onClick={() => setSearchFacility("")}>
                       <X size={13} />
                     </button>
                   )}
@@ -1683,15 +1659,13 @@ export const CreateBroadcast: React.FC = () => {
                       : ""
                   }`}
                   title="Lọc theo nhóm và cơ sở"
-                  onClick={() => setIsDeviceFilterOpen((prev) => !prev)}
-                >
+                  onClick={() => setIsDeviceFilterOpen((prev) => !prev)}>
                   <Filter size={15} />
                 </button>
                 <button
                   type="button"
                   className="facility-quick-create-btn--inline"
-                  onClick={handleCreateNewDevice}
-                >
+                  onClick={handleCreateNewDevice}>
                   + Tạo nhanh
                 </button>
 
@@ -1701,7 +1675,9 @@ export const CreateBroadcast: React.FC = () => {
                   onApply={(newFilter) => setDeviceFilter(newFilter)}
                   initialValue={deviceFilter}
                   facilitiesTree={facilitiesTree || []}
-                  organizationName={selectedFacility?.facilityName || "TP. Hồ Chí Minh"}
+                  organizationName={
+                    selectedFacility?.facilityName || "TP. Hồ Chí Minh"
+                  }
                 />
               </div>
 
@@ -1724,8 +1700,7 @@ export const CreateBroadcast: React.FC = () => {
                     onClick={() => {
                       setSearchFacility("");
                       setDeviceFilter({ deviceGroupId: null, facilityIds: [] });
-                    }}
-                  >
+                    }}>
                     Xóa tìm kiếm và bộ lọc
                   </button>
                 </div>
@@ -1735,8 +1710,9 @@ export const CreateBroadcast: React.FC = () => {
                     <Checkbox
                       checked={isAllFacilitiesSelected}
                       indeterminate={isFacilityIndeterminate}
-                      onChange={(e) => handleSelectAllFacilities(e.target.checked)}
-                    >
+                      onChange={(e) =>
+                        handleSelectAllFacilities(e.target.checked)
+                      }>
                       Chọn tất cả
                     </Checkbox>
                     <span>
@@ -1746,15 +1722,16 @@ export const CreateBroadcast: React.FC = () => {
 
                   <div className="col-items-list">
                     {filteredFacilities.map((facility: FacilityItem) => {
-                      const isSelected = selectedFacilityIds.includes(facility.id);
+                      const isSelected = selectedFacilityIds.includes(
+                        facility.id,
+                      );
                       return (
                         <div
                           key={facility.id}
                           className={`facility-item-card ${
                             isSelected ? "facility-item-card--selected" : ""
                           }`}
-                          onClick={() => handleToggleFacility(facility.id)}
-                        >
+                          onClick={() => handleToggleFacility(facility.id)}>
                           <Checkbox checked={isSelected} />
                           <div className="facility-item-body">
                             <div className="facility-item-name">
@@ -1764,7 +1741,9 @@ export const CreateBroadcast: React.FC = () => {
                               <span>{facility.sub}</span>
                             </div>
                           </div>
-                          <span className="device-status-tag">• Đang kết nối</span>
+                          <span className="device-status-tag">
+                            • Đang kết nối
+                          </span>
                         </div>
                       );
                     })}
@@ -1779,8 +1758,7 @@ export const CreateBroadcast: React.FC = () => {
                     type="button"
                     className="col-card-footer-clear-btn"
                     title="Bỏ chọn tất cả"
-                    onClick={() => setSelectedFacilityIds([])}
-                  >
+                    onClick={() => setSelectedFacilityIds([])}>
                     <X size={14} />
                   </button>
                 )}
@@ -1803,8 +1781,7 @@ export const CreateBroadcast: React.FC = () => {
                     className={`time-option-card ${
                       isSelected ? "time-option-card--selected" : ""
                     }`}
-                    onClick={() => setSelectedTimeOptionId(opt.id)}
-                  >
+                    onClick={() => setSelectedTimeOptionId(opt.id)}>
                     <div className="time-option-left">
                       <div className="time-option-radio">
                         {isSelected && (
@@ -1819,14 +1796,12 @@ export const CreateBroadcast: React.FC = () => {
                   {opt.id === "opt-4" && isSelected && (
                     <div
                       className="date-range-picker-container"
-                      ref={calendarContainerRef}
-                    >
+                      ref={calendarContainerRef}>
                       <div
                         className={`date-range-input-box ${
                           isCalendarOpen ? "date-range-input-box--active" : ""
                         } ${isDateRangeInvalid ? "date-range-input-box--error" : ""}`}
-                        onClick={() => setIsCalendarOpen((prev) => !prev)}
-                      >
+                        onClick={() => setIsCalendarOpen((prev) => !prev)}>
                         <div className="date-range-text-wrap">
                           <div
                             className={`date-range-badge ${
@@ -1838,8 +1813,7 @@ export const CreateBroadcast: React.FC = () => {
                               e.stopPropagation();
                               setCalendarStep("start");
                               setIsCalendarOpen(true);
-                            }}
-                          >
+                            }}>
                             <span>{formatDateToVn(rangeStartDate)}</span>
                           </div>
                           <span className="date-range-arrow">&rarr;</span>
@@ -1853,8 +1827,7 @@ export const CreateBroadcast: React.FC = () => {
                               e.stopPropagation();
                               setCalendarStep("end");
                               setIsCalendarOpen(true);
-                            }}
-                          >
+                            }}>
                             <span>{formatDateToVn(rangeEndDate)}</span>
                           </div>
                         </div>
@@ -1864,7 +1837,9 @@ export const CreateBroadcast: React.FC = () => {
                       {isDateRangeInvalid && (
                         <div className="date-range-error-msg">
                           <AlertCircle size={14} color="#ff4d4f" />
-                          <span>Ngày phát không hợp lệ. Vui lòng chọn lại.</span>
+                          <span>
+                            Ngày phát không hợp lệ. Vui lòng chọn lại.
+                          </span>
                         </div>
                       )}
 
@@ -1874,8 +1849,7 @@ export const CreateBroadcast: React.FC = () => {
                             <button
                               type="button"
                               className="custom-calendar-nav-btn"
-                              onClick={() => handlePrevMonth()}
-                            >
+                              onClick={() => handlePrevMonth()}>
                               <ChevronLeft size={20} color="#f26d21" />
                             </button>
                             <span className="custom-calendar-month-title">
@@ -1884,8 +1858,7 @@ export const CreateBroadcast: React.FC = () => {
                             <button
                               type="button"
                               className="custom-calendar-nav-btn"
-                              onClick={() => handleNextMonth()}
-                            >
+                              onClick={() => handleNextMonth()}>
                               <ChevronRight size={20} color="#f26d21" />
                             </button>
                           </div>
@@ -1901,11 +1874,10 @@ export const CreateBroadcast: React.FC = () => {
                               (d) => (
                                 <div
                                   key={d}
-                                  className="custom-calendar-weekday"
-                                >
+                                  className="custom-calendar-weekday">
                                   {d}
                                 </div>
-                              )
+                              ),
                             )}
                             {calendarDays.map((dayItem, idx) => (
                               <div
@@ -1925,8 +1897,7 @@ export const CreateBroadcast: React.FC = () => {
                                 }`}
                                 onClick={() =>
                                   handleSelectCalendarDate(dayItem.dateStr)
-                                }
-                              >
+                                }>
                                 {dayItem.dayNum}
                               </div>
                             ))}
@@ -1957,8 +1928,8 @@ export const CreateBroadcast: React.FC = () => {
                 {selectedSources.length === 0
                   ? "Chưa chọn media"
                   : selectedSources.length === 1
-                  ? selectedSources[0].name
-                  : `${selectedSources[0].name} (+${selectedSources.length - 1} nguồn)`}
+                    ? selectedSources[0].name
+                    : `${selectedSources[0].name} (+${selectedSources.length - 1} nguồn)`}
               </strong>{" "}
               trên{" "}
               <strong>
@@ -1970,18 +1941,17 @@ export const CreateBroadcast: React.FC = () => {
               {selectedTimeOptionId === "opt-4"
                 ? `cả ngày, từ ${formatDateToVn(rangeStartDate)} đến hết ${formatDateToVn(rangeEndDate)}`
                 : selectedTimeOptionId === "opt-3"
-                ? "liên tục từ bây giờ, mãi mãi"
-                : selectedTimeOptionId === "opt-2"
-                ? "đến hết hôm nay (23:59:59)"
-                : "phát 1 lần ngay bây giờ"}
+                  ? "liên tục từ bây giờ, mãi mãi"
+                  : selectedTimeOptionId === "opt-2"
+                    ? "đến hết hôm nay (23:59:59)"
+                    : "phát 1 lần ngay bây giờ"}
             </span>
             <span
               className={`sticky-priority-tag ${
                 broadcastPriority === "normal"
                   ? "sticky-priority-tag--normal"
                   : "sticky-priority-tag--priority"
-              }`}
-            >
+              }`}>
               {broadcastPriority === "normal" ? "Tin thường" : "Tin ưu tiên"}
             </span>
           </div>
@@ -1992,8 +1962,7 @@ export const CreateBroadcast: React.FC = () => {
               <div
                 className={`sticky-inline-input-wrap ${
                   inlineTitleError ? "sticky-inline-input-wrap--error" : ""
-                }`}
-              >
+                }`}>
                 {inlineTitleError && (
                   <AlertCircle size={14} className="sticky-inline-error-icon" />
                 )}
@@ -2021,8 +1990,7 @@ export const CreateBroadcast: React.FC = () => {
               <select
                 className="sticky-inline-select"
                 value={inlineCategory}
-                onChange={(e) => setInlineCategory(e.target.value)}
-              >
+                onChange={(e) => setInlineCategory(e.target.value)}>
                 <option value="Quảng cáo">Quảng cáo</option>
                 <option value="Thông báo">Thông báo</option>
                 <option value="Văn hóa xã hội">Văn hóa xã hội</option>
@@ -2035,16 +2003,14 @@ export const CreateBroadcast: React.FC = () => {
                 }`}
                 disabled={!inlineTitle.trim()}
                 onClick={handleSaveInlineEdit}
-                title="Lưu"
-              >
+                title="Lưu">
                 <Check size={16} />
               </button>
               <button
                 type="button"
                 className="sticky-inline-btn sticky-inline-btn--cancel"
                 onClick={handleCancelInlineEdit}
-                title="Hủy"
-              >
+                title="Hủy">
                 <X size={16} />
               </button>
             </div>
@@ -2057,8 +2023,7 @@ export const CreateBroadcast: React.FC = () => {
               <button
                 type="button"
                 className="sticky-edit-link"
-                onClick={handleStartInlineEdit}
-              >
+                onClick={handleStartInlineEdit}>
                 <Pencil size={12} /> Chỉnh sửa
               </button>
             </div>
@@ -2069,16 +2034,14 @@ export const CreateBroadcast: React.FC = () => {
           <button
             type="button"
             className="sticky-btn sticky-btn--cancel"
-            onClick={() => navigate(ROUTES.BROADCASTS)}
-          >
+            onClick={() => navigate(ROUTES.BROADCASTS)}>
             Hủy
           </button>
           <button
             type="button"
             className="sticky-btn sticky-btn--submit"
             onClick={handleSubmit}
-            disabled={submitting}
-          >
+            disabled={submitting}>
             <Check size={16} /> {submitting ? "Đang xử lý..." : "Duyệt và phát"}
           </button>
         </div>
@@ -2087,17 +2050,14 @@ export const CreateBroadcast: React.FC = () => {
       {isUploadModalOpen && (
         <div
           className="upload-modal-overlay"
-          onClick={() => setIsUploadModalOpen(false)}
-        >
+          onClick={() => setIsUploadModalOpen(false)}>
           <div
             className="upload-modal-container"
-            onClick={(e) => e.stopPropagation()}
-          >
+            onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               className="upload-modal-close-btn"
-              onClick={() => setIsUploadModalOpen(false)}
-            >
+              onClick={() => setIsUploadModalOpen(false)}>
               <X size={16} />
             </button>
 
@@ -2123,8 +2083,7 @@ export const CreateBroadcast: React.FC = () => {
                 if (e.dataTransfer.files && e.dataTransfer.files[0]) {
                   processMediaFile(e.dataTransfer.files[0]);
                 }
-              }}
-            >
+              }}>
               <div className="empty-source-icon-wrap">
                 <UploadCloud size={24} />
               </div>
@@ -2136,8 +2095,7 @@ export const CreateBroadcast: React.FC = () => {
                 type="button"
                 className="empty-source-upload-btn"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-              >
+                disabled={isUploading}>
                 <Upload size={14} /> Chọn tệp từ máy
               </button>
               <span className="empty-source-hint">
@@ -2166,12 +2124,11 @@ export const CreateBroadcast: React.FC = () => {
                 <div
                   className={`empty-source-url-input ${
                     urlError ? "empty-source-url-input--error" : ""
-                  }`}
-                >
+                  }`}>
                   <Link2 size={14} color={urlError ? "#ff4d4f" : "#8c8c8c"} />
                   <input
                     type="text"
-                    placeholder={"https:" + "/" + "/..."}
+                    placeholder="https://..."
                     value={urlInput}
                     onChange={(e) => {
                       setUrlInput(e.target.value);
@@ -2185,8 +2142,7 @@ export const CreateBroadcast: React.FC = () => {
                 <button
                   type="button"
                   className="empty-source-url-btn"
-                  onClick={handleAddUrl}
-                >
+                  onClick={handleAddUrl}>
                   <ClipboardList size={13} /> Dán và thêm
                 </button>
               </div>
@@ -2198,17 +2154,13 @@ export const CreateBroadcast: React.FC = () => {
         </div>
       )}
 
-
-
       {mediaToDelete && (
         <div
           className="delete-modal-overlay"
-          onClick={() => setMediaToDelete(null)}
-        >
+          onClick={() => setMediaToDelete(null)}>
           <div
             className="delete-modal-container"
-            onClick={(e) => e.stopPropagation()}
-          >
+            onClick={(e) => e.stopPropagation()}>
             <div className="delete-modal-badge">
               <Trash2 size={24} strokeWidth={2} />
             </div>
@@ -2220,15 +2172,13 @@ export const CreateBroadcast: React.FC = () => {
               <button
                 type="button"
                 className="delete-modal-btn delete-modal-btn--cancel"
-                onClick={() => setMediaToDelete(null)}
-              >
+                onClick={() => setMediaToDelete(null)}>
                 Hủy
               </button>
               <button
                 type="button"
                 className="delete-modal-btn delete-modal-btn--confirm"
-                onClick={handleConfirmDelete}
-              >
+                onClick={handleConfirmDelete}>
                 Xóa media
               </button>
             </div>
@@ -2265,8 +2215,7 @@ export const CreateBroadcast: React.FC = () => {
             type="button"
             className="broadcast-toast-close"
             onClick={() => setShowToastError(false)}
-            aria-label="Đóng"
-          >
+            aria-label="Đóng">
             <X size={16} />
           </button>
         </div>

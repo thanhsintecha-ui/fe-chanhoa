@@ -8,7 +8,7 @@ import {
   MailOutlined,
   ExclamationCircleOutlined,
 } from "@ant-design/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import AppInput from "../../components/common/AppInput/AppInput";
@@ -52,8 +52,12 @@ function AuthForm({
   onSubmit,
 }: AuthFormProps) {
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const handleSubmit = async (values: AuthFormValues) => {
+    if (submittingRef.current) return;
+
+    submittingRef.current = true;
     setLoading(true);
 
     try {
@@ -61,10 +65,10 @@ function AuthForm({
     } catch {
       message.error("Đã xảy ra lỗi. Vui lòng thử lại.");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
-
   const getFieldRules = (field: AuthField): FormRule[] => {
     const rules: FormRule[] = [
       {
@@ -116,7 +120,11 @@ function AuthForm({
         {description && <p>{description}</p>}
       </div>
 
-      <Form layout="vertical" requiredMark={false} onFinish={handleSubmit}>
+      <Form
+        layout="vertical"
+        requiredMark={false}
+        onFinish={handleSubmit}
+        disabled={loading}>
         {/* Nhóm input */}
         <div className={`auth-fields ${error ? "auth-fields--error" : ""}`}>
           {fields.map((field) => (
@@ -175,7 +183,8 @@ function AuthForm({
             variant="primary"
             width="100%"
             htmlType="submit"
-            loading={loading}>
+            loading={loading}
+            disabled={loading}>
             {buttonText}
           </AppButton>
         </Form.Item>

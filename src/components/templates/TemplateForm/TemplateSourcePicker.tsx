@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react";
-import { Checkbox, Input } from "antd";
-import { CalendarDays, Folder, Search, UserRound } from "lucide-react";
+import { Checkbox, Input, Spin } from "antd";
+
+import {
+  CalendarDays,
+  ImageIcon,
+  Music,
+  Search,
+  UserRound,
+  Video,
+} from "lucide-react";
+
+import useMediaStream from "../../../hook/useMediaStream";
 
 import type {
   TemplateSource,
@@ -24,6 +34,50 @@ const sourceTypes: {
   { label: "Âm thanh", value: "audio" },
   { label: "Hình ảnh", value: "image" },
 ];
+
+// Hiển thị thumbnail từ nguồn Media thật.
+function SourceThumbnail({ source }: { source: TemplateSource }) {
+  const isImage = source.type === "image";
+  const isFile = source.sourceType === 0;
+
+  const { url: streamUrl, loading } = useMediaStream(
+    source.id,
+    isImage && isFile,
+  );
+
+  const thumbnail =
+    isImage && isFile
+      ? streamUrl
+      : source.thumbnail || (isImage ? source.url : "");
+
+  const [failedUrl, setFailedUrl] = useState("");
+
+  return (
+    <div className="template-source-picker__thumbnail">
+      {loading ? (
+        <Spin size="small" />
+      ) : thumbnail && failedUrl !== thumbnail ? (
+        <img
+          src={thumbnail}
+          alt={source.name}
+          loading="lazy"
+          draggable={false}
+          onError={() => setFailedUrl(thumbnail)}
+        />
+      ) : (
+        <div className="template-source-picker__placeholder">
+          {source.type === "video" ? (
+            <Video size={28} />
+          ) : source.type === "audio" ? (
+            <Music size={28} />
+          ) : (
+            <ImageIcon size={28} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TemplateSourcePicker({
   sources,
@@ -99,36 +153,28 @@ function TemplateSourcePicker({
                 onClick={() => onToggle(source.id)}
                 aria-label={`${selected ? "Bỏ chọn" : "Chọn"} ${source.name}`}
                 aria-pressed={selected}>
-                <div className="template-source-picker__thumbnail">
-                  <img
-                    src={source.thumbnail}
-                    alt={source.name}
-                    loading="lazy"
-                  />
-                </div>
+                <SourceThumbnail source={source} />
 
                 <div className="template-source-picker__info">
                   <span className="template-source-picker__name">
                     {source.name}
                   </span>
 
-                  <div className="template-source-picker__badges">
-                    <span className="template-source-picker__badge template-source-picker__badge--folder">
-                      <Folder size={13} />
-                      FHD
-                    </span>
-
-                    {source.resolution?.map((resolution, index) => (
-                      <span
-                        key={`${resolution}-${index}`}
-                        className={[
-                          "template-source-picker__badge",
-                          `template-source-picker__badge--${resolution.toLowerCase()}`,
-                        ].join(" ")}>
-                        {resolution}
-                      </span>
-                    ))}
-                  </div>
+                  {/* Chỉ hiển thị độ phân giải khi có dữ liệu. */}
+                  {Boolean(source.resolution?.length) && (
+                    <div className="template-source-picker__badges">
+                      {source.resolution?.map((resolution, index) => (
+                        <span
+                          key={`${resolution}-${index}`}
+                          className={[
+                            "template-source-picker__badge",
+                            `template-source-picker__badge--${resolution.toLowerCase()}`,
+                          ].join(" ")}>
+                          {resolution}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {(source.createdBy || source.createdAt) && (
                     <div className="template-source-picker__meta">

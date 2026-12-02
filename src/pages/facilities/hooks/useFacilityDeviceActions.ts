@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Key } from "react";
 import axios from "axios";
 
@@ -44,7 +44,10 @@ export function useFacilityDeviceActions({
   const volumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const commandInProgressRef = useRef(false);
 
-  const selectedIds = selectedDeviceKeys.map(String);
+  const selectedIds = useMemo(
+    () => selectedDeviceKeys.map(String),
+    [selectedDeviceKeys],
+  );
   const selectedIdsKey = selectedIds.join(",");
 
   const clearVolumeTimer = useCallback(() => {
@@ -117,7 +120,7 @@ export function useFacilityDeviceActions({
         }
       }, 500);
     },
-    [selectedIdsKey, clearVolumeTimer, onWarning, onInfo],
+    [selectedIds, clearVolumeTimer, onWarning, onInfo],
   );
 
   const handleVolumePopoverOpenChange = useCallback(

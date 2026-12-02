@@ -8,18 +8,23 @@ import type {
   MediaContentType,
 } from "../types/facilityMedia.types";
 
-function mapMediaStatus(status: string): MediaStatus {
-  switch (status.trim().toLowerCase()) {
+// Chuyển trạng thái phê duyệt
+function mapMediaStatus(status: string | null | undefined): MediaStatus {
+  switch (status?.trim().toLowerCase()) {
     case "đã duyệt":
+    case "approved":
       return "approved";
 
     case "chờ duyệt":
+    case "pending":
       return "pending";
 
     case "từ chối duyệt":
+    case "rejected":
       return "rejected";
 
     case "đang xử lý":
+    case "processing":
       return "processing";
 
     default:
@@ -27,6 +32,7 @@ function mapMediaStatus(status: string): MediaStatus {
   }
 }
 
+// Chuyển loại Media
 function mapMediaType(fileType: string | null): MediaType {
   switch (fileType?.trim().toLowerCase()) {
     case "image":
@@ -45,6 +51,7 @@ function mapMediaType(fileType: string | null): MediaType {
   }
 }
 
+// Chuyển phương thức cung cấp nội dung
 function mapContentType(sourceType: number): MediaContentType | undefined {
   switch (sourceType) {
     case 0:
@@ -64,6 +71,7 @@ function mapContentType(sourceType: number): MediaContentType | undefined {
   }
 }
 
+// Lấy giá trị nội dung tương ứng
 function mapContentValue(media: MediaApiItem): string | undefined {
   switch (media.sourceType) {
     case 1:
@@ -80,6 +88,7 @@ function mapContentValue(media: MediaApiItem): string | undefined {
   }
 }
 
+// Chuyển dữ liệu API sang dữ liệu giao diện
 export function mapMediaToFacilityItem(
   media: MediaApiItem,
   categories: MediaCategoryApiItem[],
@@ -87,48 +96,70 @@ export function mapMediaToFacilityItem(
   const category = categories.find((item) => item.id === media.categoryId);
 
   return {
+    // Thông tin cơ bản
     id: media.id,
-    facilityId: media.facilityId ?? "",
     title: media.mediaName,
-
-    category: category?.categoryName ?? "Chưa phân loại",
-    categoryId: media.categoryId,
+    facilityId: media.facilityId ?? "",
     organizationId: media.organizationId,
 
+    // Danh mục
+    category: category?.categoryName ?? "Chưa phân loại",
+    categoryId: media.categoryId,
+
+    // Loại Media
     type: mapMediaType(media.fileType),
     fileType: media.fileType ?? undefined,
 
+    // Trạng thái phê duyệt
     status: mapMediaStatus(media.approvalStatus),
     approvalStatus: media.approvalStatus,
+
+    // Thông tin người duyệt
+    approvedBy: media.approvedBy,
+    approvedByName: media.approvedByName,
+    approvedAt: media.approvedAt,
+
+    // Thông tin từ chối
+    rejectedBy: media.rejectedBy,
+    rejectedByName: media.rejectedByName,
+    rejectedAt: media.rejectedAt,
     rejectionReason: media.rejectionReason,
 
     // Backend chưa cung cấp trạng thái nguồn.
-    // Giá trị tạm để tương thích với giao diện hiện tại.
+    // Tạm giữ để tương thích với giao diện hiện tại.
     sourceStatus: "active",
 
-    createdAt: media.createdAt,
-    createdBy: media.createdBy ?? "Không xác định",
+    // Thông tin người tạo
+    createdById: media.createdBy,
+    createdBy: media.createdByName?.trim() || "Không xác định",
 
-    // Backend lưu dung lượng theo bytes.
+    createdAt: media.createdAt,
+    updatedAt: media.updatedAt,
+
+    // Chuyển dung lượng từ bytes sang MB
     sizeMB: Number(((media.fileSize ?? 0) / (1024 * 1024)).toFixed(2)),
 
-    thumbnail: "",
-    url: media.url ?? undefined,
-
+    // Thông tin tệp
     fileName: media.fileName ?? undefined,
-
-    // Không sử dụng fileType thay cho MIME type.
     mimeType: undefined,
 
-    // Chuyển sourceType từ Backend sang loại nội dung Frontend.
-    contentType: mapContentType(media.sourceType),
+    // Thông tin nguồn
+    thumbnail: "",
+    url: media.url ?? undefined,
+    sourceUrl: media.sourceUrl,
+    sourceType: media.sourceType,
 
-    // Lấy giá trị nội dung tương ứng với từng phương thức.
+    contentType: mapContentType(media.sourceType),
     contentValue: mapContentValue(media),
 
-    sourceType: media.sourceType,
-    sourceUrl: media.sourceUrl,
     durationSeconds: media.durationSeconds,
     frequencyHz: media.frequencyHz,
+
+    // Thông tin HLS
+    hlsProcessingStatus: media.hlsProcessingStatus,
+    hlsPlaybackUrl: media.hlsPlaybackUrl,
+
+    // Thông tin chia sẻ
+    sharedFacilityNames: media.sharedFacilityNames ?? [],
   };
 }
